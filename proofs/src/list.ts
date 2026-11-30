@@ -73,14 +73,21 @@ export function leafHash(leaf: Listed): bigint {
 /**
  * The list an index publishes, from its leaves in any order: sorted by key number, with the first
  * leaf added. Refuses a width the circuits do not read, a leaf of another width, a number out of
- * range, two leaves for one key number, and more leaves than the circuits' depth holds.
+ * range, two leaves for one key number, and more leaves than the circuits' depth holds. It does not
+ * check that a key is a real profile key, so whoever builds a list gives it only keys read from
+ * addresses with keys/'s pointOf, which refuses any other point.
  */
 export function buildList(leaves: ListLeaf[], width: number): List {
   if (width !== REPORTS_WIDTH && width !== TRUST_WIDTH) throw new RangeError(`a list holds ${REPORTS_WIDTH} or ${TRUST_WIDTH} numbers a leaf`)
   if (leaves.length + 1 > 2 ** DEPTH) throw new RangeError(`a list holds at most 2^${DEPTH} - 1 profiles`)
   const keyed = leaves.map((leaf, i) => {
-    // A key is not checked to be a point of the curve: no seed gives one that is not, so such a
-    // leaf answers for no one's key but its number's, and harms no proof.
+    // A key is not checked to be a real profile key: checking costs about 1 ms a key, keys/'s
+    // pointOf, against about 0.3 ms a leaf for the whole build, so a million profiles would take
+    // about 21 minutes instead of 5. Another point can share a real key's number: for a real key
+    // (x, y), (x, -y) passes here with the same number. Alone in a list, its leaf answers for the
+    // real key, whose proof then reads its numbers; beside the real key, this refuses two leaves
+    // for one key number, and no list is built. So whoever builds a list gives it only keys read
+    // from addresses with keys/'s pointOf, which refuses any other point.
     if (!isFieldElement(leaf.profile[0]) || !isFieldElement(leaf.profile[1])) throw new RangeError(`leaf ${i}: not a field element`)
     if (!Array.isArray(leaf.numbers) || leaf.numbers.length !== width) throw new RangeError(`leaf ${i}: ${width} numbers`)
     if (leaf.numbers.some((n) => typeof n !== 'bigint' || n < 0n || n >= BOUND)) throw new RangeError(`leaf ${i}: a number is from 0 to 2^32 - 1`)

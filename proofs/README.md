@@ -128,6 +128,10 @@ publish them; a proof names the root it used, and means only what that index say
 - **The tree** is Semaphore's lean incremental Merkle tree over Poseidon of pairs, at depth 20:
   at most 1,048,575 profiles (`buildList`, which sorts the leaves itself, and refuses a number out
   of range, two leaves for one key number, or more).
+- **`buildList` does not check that a key is a real profile key,** since that would make building a
+  list about four times slower. Another point can share a real key's number, (x, -y) for a real
+  key (x, y): alone in a list, its leaf answers for the real key. So whoever builds a list gives it
+  only keys read from addresses with keys/'s `pointOf`, which refuses any other point.
 - **Two lists, one shape.** The reports list holds one number a profile, its reports; the trust
   list three. They are two so that a trust proof copies the trust list's numbers and never a count
   of reports, and so each can change on its own: an index works out its trust list from reports

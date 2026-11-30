@@ -62,8 +62,12 @@ test('buildList refuses a width no circuit reads, a leaf of another width, a num
   assert.throws(() => buildList([{ ...one, numbers: [1 as unknown as bigint] }], REPORTS_WIDTH), /0 to 2\^32 - 1/)
   assert.throws(() => buildList([{ ...one, profile: [BN254_R, one.profile[1]] }], REPORTS_WIDTH), /field element/)
   assert.throws(() => buildList([one, { ...one, numbers: [7n] }], REPORTS_WIDTH), /two leaves/)
-  // Another x with the same lowest 252 bits: the same number.
-  assert.throws(() => buildList([one, { profile: [one.profile[0] ^ 2n ** 252n, one.profile[1]], numbers: [7n] }], REPORTS_WIDTH), /two leaves/)
+  // Another x with the same lowest 252 bits: the same number. It keeps x's lowest 252 bits and adds
+  // 2^252 only when x is below 2^252, so it is always another x and always in the field.
+  const low = one.profile[0] % 2n ** 252n
+  const sameNumber = low === one.profile[0] ? low + 2n ** 252n : low
+  assert.ok(sameNumber !== one.profile[0] && sameNumber < BN254_R && keyNumber([sameNumber, 0n]) === keyNumber(one.profile))
+  assert.throws(() => buildList([one, { profile: [sameNumber, one.profile[1]], numbers: [7n] }], REPORTS_WIDTH), /two leaves/)
   assert.throws(() => buildList([{ profile: [0n, 1n], numbers: [7n] }], REPORTS_WIDTH), /two leaves/, "number 0 is the first leaf's")
 })
 
