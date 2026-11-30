@@ -53,9 +53,12 @@ export function checkPath(path: unknown): asserts path is string {
   if (path.split('/')[0] === PROFILE_PATH && path !== PROFILE_PATH) fail('path', 'profile is a single path')
 }
 
-/** A locked body: `{ private: <age file, base64url> }` and nothing else (locked.ts opens it). */
-export function isLocked(body: Body | null | undefined): body is { private: string } {
-  return !!body && typeof body.private === 'string' && Object.keys(body).length === 1
+/**
+ * A locked body: `{ private: <age file, base64url>, files? }` and nothing else, `files` naming
+ * locked files only (files.ts; locked.ts opens it).
+ */
+export function isLocked(body: Body | null | undefined): body is { private: string; files?: Json } {
+  return !!body && typeof body.private === 'string' && Object.keys(body).every((k) => k === 'private' || k === 'files')
 }
 
 const FIELDS = new Set(['v', 'profile', 'path', 'time', 'body', 'key', 'sig'])
@@ -84,7 +87,7 @@ export function checkShape(value: unknown, signed = true): asserts value is Sign
   } else if ('sig' in r) fail('shape', 'an unsigned entry carries no sig')
   if (r.path === PROFILE_PATH && 'key' in r) fail('unlisted', 'no access key writes the profile entry')
   const body = r.body as Body | null
-  if (body !== null && 'files' in body) checkFiles(body.files)
+  if (body !== null && 'files' in body) checkFiles(body.files, isLocked(body))
   if (r.path === PROFILE_PATH && body !== null) checkProfileBody(body)
 }
 

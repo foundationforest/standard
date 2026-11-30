@@ -1,16 +1,21 @@
 // The inbox: anyone leaves an inbox entry in a folder whose profile entry has openKey; the message
 // inside is locked to openKey and to every key listed with read-inbox, and signed by the sender's
 // main key or a key its profile entry lists with message, the folder it is to among its signed
-// fields. Anyone lists an inbox; only the envelopes protect it. Here, the client's side, against the minimal host (host.ts); each check a host runs
-// is the host check's (check.test.ts).
+// fields. Anyone lists an inbox; only the envelopes protect it. A message may carry locked files,
+// each with its type and key beside its body; an entry in the sender's folder names them outside,
+// and the inbox entry none. Here, the client's side, against the minimal host (host.ts); each
+// check a host runs is the host check's (check.test.ts).
 
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { accessKey } from '@foundationforest/keys'
-import { leave, readAll, readFolder, readInbox, write } from '../src/client.ts'
+import { fetchFile, leave, readAll, readFolder, readInbox, upload, write } from '../src/client.ts'
 import { FolderError } from '../src/fail.ts'
+import { LOCKED_FILE_TYPE, fileOf, filesOf, lockedFileName } from '../src/files.ts'
 import { checkMessage, decodeInbox, encodeInbox, inboxId, messageSigningInput, senderCounts, signMessage } from '../src/inbox.ts'
-import { inboxEntry, lock, openInbox, openLocked } from '../src/locked.ts'
+import { canonical } from '../src/canonical.ts'
+import { inboxEntry, inboxEntryOf, lock, lockFile, openFile, openInbox, openLocked } from '../src/locked.ts'
+import { inboxLockKeysOf, lockKeysOf } from '../src/profile.ts'
 import { signAs } from '../src/entry.ts'
 import { entry } from '../src/write.ts'
 import { MINUTE, T0, access, alice, aliceBuyer, aliceBuyerOpening, aliceOpening, bob, bobOpening, listed, profileBody, stranger } from './fixtures.ts'
@@ -168,5 +173,95 @@ describe('leave and list', () => {
     } finally {
       await h.close()
     }
+  })
+})
+
+describe('files in messages', () => {
+  const photo = Uint8Array.from({ length: 3000 }, (_, i) => (i * 13 + 1) & 255)
+  /** Bob's profile on his own host, which Alice's app reads for his hosts. */
+  const bobOn = (url: string) => ({ ...bobsProfile, hosts: [url] })
+
+  test('a message names its files inside only; the sender’s locked copy names them outside, on the sender’s hosts; the inbox shows no hash; the recipient fetches each from the sender’s host and opens it', async () => {
+    const aliceHost = await startHost({ now: () => T0 })
+    const bobHost = await startHost({ now: () => T0 })
+    try {
+      const body = profileBody('maths', { hosts: [aliceHost.url], keys: [listed(['read-inbox'])] })
+      await write([aliceHost.url], [entry(alice, 'profile', body, T0)])
+      await write([bobHost.url], [entry(bob, 'profile', bobOn(bobHost.url), T0)])
+
+      // Bob: lock the photo once, sign the message, keep his locked copy, upload, then leave it.
+      const locked = await lockFile(photo, 'image/jpeg')
+      const message = signMessage(bob, alice.address, { text: 'This one?' }, T0, bobHost.url, [locked.file])
+      const copy = await lock(message, [bobOpening.openKey])
+      assert.deepEqual(copy.files, [lockedFileName(locked.file)], 'the copy names the file outside')
+      await write([bobHost.url], [entry(bob, 'sent/1', copy, T0)])
+      assert.deepEqual((await upload([bobHost.url], locked.bytes, LOCKED_FILE_TYPE)).map((o) => o.ok), [true])
+      const left = await inboxEntryOf(message, body)
+      assert.deepEqual(Object.keys(left).sort(), ['private', 'to', 'v'], 'the inbox entry names no file')
+      await leave([aliceHost.url], [left])
+      for (const hidden of [locked.file.sha256, locked.file.key, 'image/jpeg', bob.address]) assert.ok(!aliceHost.dump().join('\n').includes(hidden), hidden)
+      assert.equal((await upload([aliceHost.url], locked.bytes, LOCKED_FILE_TYPE))[0]!.error, 'unnamed', 'Alice’s host keeps nothing for the message')
+
+      // Alice's app, or her access key: the message gives the key; the sender's host, the bytes.
+      const [listedEntry] = (await readInbox(aliceHost.url, alice.address)).entries
+      for (const identity of [aliceOpening.identity, access.identity]) {
+        const { message: got } = await openInbox(listedEntry!.entry, identity)
+        assert.deepEqual([got.body, got.files], [{ text: 'This one?' }, [locked.file]])
+        const fetched = await fetchFile([got.host!], got.files![0]!.sha256)
+        assert.deepEqual(await openFile(fetched!.bytes, got.files![0]!.key), photo)
+      }
+      assert.deepEqual(await openLocked(copy, bobOpening.identity), message, 'Bob’s copy is the signed message itself')
+    } finally {
+      await aliceHost.close()
+      await bobHost.close()
+    }
+  })
+
+  test('the sender’s copy keeps the file: deleted, its host takes the bytes no more; a recipient keeps its own by locking it again into its own folder, a new key and a new hash', async () => {
+    const aliceHost = await startHost({ now: () => T0 })
+    const bobHost = await startHost({ now: () => T0 })
+    try {
+      const body = profileBody('maths', { hosts: [aliceHost.url] })
+      await write([aliceHost.url], [entry(alice, 'profile', body, T0)])
+      const locked = await lockFile(photo, 'image/jpeg')
+      const message = signMessage(bob, alice.address, { text: 'This one?' }, T0, bobHost.url, [locked.file])
+      await write([bobHost.url], [entry(bob, 'profile', bobOn(bobHost.url), T0), entry(bob, 'sent/1', await lock(message, [bobOpening.openKey]), T0)])
+      await upload([bobHost.url], locked.bytes, LOCKED_FILE_TYPE)
+      await leave([aliceHost.url], [await inboxEntryOf(message, body)])
+
+      // Alice keeps her own: the photo locked again, into her folder, on her host.
+      const { message: got } = await openInbox((await readInbox(aliceHost.url, alice.address)).entries[0]!.entry, aliceOpening.identity)
+      const opened = await openFile((await fetchFile([got.host!], got.files![0]!.sha256))!.bytes, got.files![0]!.key)
+      const kept = await lockFile(opened, got.files![0]!.type)
+      assert.notEqual(kept.file.sha256, locked.file.sha256, 'a new hash: it links nothing')
+      assert.notEqual(kept.file.key, locked.file.key, 'and a new key')
+      await write([aliceHost.url], [entry(alice, 'kept/1', await lock({ text: got.body.text!, files: [kept.file] }, lockKeysOf(body)), T0)])
+      assert.deepEqual((await upload([aliceHost.url], kept.bytes, LOCKED_FILE_TYPE)).map((o) => o.ok), [true])
+
+      // Bob deletes his copy: no current entry names the file, so his host takes it no more, and
+      // drops it after its keep days.
+      await write([bobHost.url], [entry(bob, 'sent/1', null, T0 + 1)])
+      assert.equal((await upload([bobHost.url], locked.bytes, LOCKED_FILE_TYPE))[0]!.error, 'unnamed')
+      assert.deepEqual(filesOf(aliceHost.view(alice.address).current.get('kept/1')!.entry.body), [lockedFileName(kept.file)], 'Alice’s own stays named')
+    } finally {
+      await aliceHost.close()
+      await bobHost.close()
+    }
+  })
+
+  test('an inbox entry names no file [shape]; a message names each { sha256, type, size, key } [files], and signs each one’s type and key [signature]', async () => {
+    const { file } = await lockFile(photo, 'image/jpeg')
+    const left = await inboxEntryOf(signMessage(bob, alice.address, { text: 'x' }, T0, undefined, [file]), alicesProfile)
+    assert.throws(() => decodeInbox(canonical({ ...left, files: [lockedFileName(file)] })), code('shape'))
+
+    // Another type or key, changed after signing, breaks the message's signature.
+    const signed = signMessage(bob, alice.address, { text: 'x' }, T0, undefined, [file])
+    const forged = { ...signed, files: [{ ...file, type: 'image/png' }] }
+    await assert.rejects(openInbox({ v: 1, to: alice.address, private: (await lock(forged, inboxLockKeysOf(alicesProfile))).private }, aliceOpening.identity), code('signature'))
+
+    for (const files of [[{ ...file, key: 'nope' }], [fileOf(photo, 'image/jpeg')], [{ ...file, more: 1 }]]) {
+      assert.throws(() => signMessage(bob, alice.address, { text: 'x' }, T0, undefined, files as never), code('files'), JSON.stringify(files))
+    }
+    await assert.rejects(inboxEntryOf({ ...signed, files: 'x' } as never, alicesProfile), code('files'))
   })
 })

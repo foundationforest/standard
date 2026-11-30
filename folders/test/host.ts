@@ -1,10 +1,10 @@
 // A minimal host, for folders' own tests only and never exported: the host API (README.md, Hosts)
 // and nothing more. It holds what it takes in memory and chooses nothing of its own: it takes any
-// size and any number of lines, refuses nothing by its own choice, keeps every entry, inbox entry
-// and file it took, and answers a page whole unless a test sets `page`. Each write is given its
-// request's `forest-payment` header, which this host ignores: a test that charges reads it. The
-// host check runs against it (check.test.ts). A host someone runs, with its storage and its
-// choices, is a product, and lives outside the standard.
+// size, any number of lines and any file type, refuses nothing by its own choice, keeps every
+// entry, inbox entry and file it took, and answers a page whole unless a test sets `page`. Each
+// write is given its request's `forest-payment` header, which this host ignores: a test that
+// charges reads it. The host check runs against it (check.test.ts). A host someone runs, with its
+// storage and its choices, is a product, and lives outside the standard.
 
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'

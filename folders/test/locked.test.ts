@@ -1,6 +1,7 @@
 // Locked entries: a body only chosen keys open, the main key's encryption key among them. Hosts
 // check and store them like any entry, and read none. Notes about access keys and the Profiles
-// folder's entries are locked entries at random paths; a backup's seed entry, at one path.
+// folder's entries are locked entries at random paths; a backup's seed entry, at one path. Locked
+// files: a file's bytes locked to a key of its own, which the envelope that names it carries.
 
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
@@ -9,15 +10,18 @@ import { stampFromJson, stampToJson } from '@foundationforest/proofs'
 import { bech32 } from '@scure/base'
 import { b64u, hex } from '../src/bytes.ts'
 import { canonical } from '../src/canonical.ts'
-import { readAll, readFolder, write } from '../src/client.ts'
+import { fetchFile, readAll, readFolder, upload, write } from '../src/client.ts'
 import type { Body } from '../src/entry.ts'
-import { SEED_PATH, isLocked, lock, lockCount, openLocked, seedOf } from '../src/locked.ts'
+import { FolderError } from '../src/fail.ts'
+import { FILE_KEY, LOCKED_FILE_TYPE, type LockedFile, fileOf, filesOf, lockedFileName } from '../src/files.ts'
+import { SEED_PATH, isLocked, lock, lockCount, lockFile, openFile, openLocked, seedOf } from '../src/locked.ts'
 import { lockKeysOf } from '../src/profile.ts'
 import { entry } from '../src/write.ts'
 import { BACKUP_SEED, KEYS, MINUTE, SEED, T0, access, alice, aliceBuyerOpening, aliceOpening, asAccess, bobOpening, listed, profileBody } from './fixtures.ts'
 import { startHost } from './helpers.ts'
 
 const strangerOpening = await openingHalf(new Uint8Array(32).fill(3))
+const code = (c: string) => (err: unknown) => err instanceof FolderError && err.code === c
 
 describe('keys an envelope is locked to', () => {
   test("keys/'s opening half, one per key: age's post-quantum hybrid, the pinned one", async () => {
@@ -125,6 +129,93 @@ describe('locked entries', () => {
     const [one, two, three] = [await size(1), await size(2), await size(3)]
     assert.ok(two - one > 2000 && two - one < 2200, `${two - one} bytes a key`)
     assert.equal(three - two, two - one, 'the same for each')
+  })
+})
+
+describe('locked files', () => {
+  const photo = Uint8Array.from({ length: 3000 }, (_, i) => (i * 11 + 5) & 255)
+  const filesIn = (body: Body) => body.files as LockedFile[]
+
+  test('a locked file is its bytes as an age file locked to one hybrid key made for it alone: outside, its own hash and size as application/octet-stream; only its key opens it', async () => {
+    const { bytes, file } = await lockFile(photo, 'image/jpeg')
+    assert.deepEqual(await openFile(bytes, file.key), photo, 'bytes in, bytes out')
+    assert.deepEqual(lockedFileName(file), fileOf(bytes, LOCKED_FILE_TYPE), 'named outside by the locked bytes alone')
+    assert.deepEqual([file.type, Object.keys(file).sort()], ['image/jpeg', ['key', 'sha256', 'size', 'type']])
+    assert.match(file.key, FILE_KEY)
+    assert.match(new TextDecoder().decode(bytes.subarray(0, 64)), /^age-encryption\.org\/v1\n-> mlkem768x25519 /)
+    assert.equal(lockCount({ private: b64u.encode(bytes) }), 1, 'locked to one key')
+    const again = await lockFile(photo, 'image/jpeg')
+    assert.notEqual(again.file.sha256, file.sha256, 'locked again, the same bytes are another file, under another key')
+    for (const key of [again.file.key, aliceOpening.identity]) await assert.rejects(openFile(bytes, key))
+    await assert.rejects(openFile(bytes, 'AGE-SECRET-KEY-1' + 'Q'.repeat(58)), /hybrid identity/)
+    await assert.rejects(lockFile(photo, 'Image/JPEG'), code('files'))
+  })
+
+  test('a locked entry names locked files: its hosts take, keep and serve the bytes, and each key it is locked to opens them, with their real type; outside, nothing says what they are', async () => {
+    const host = await startHost({ now: () => T0 })
+    try {
+      const body = profileBody('maths', { hosts: [host.url], keys: [listed(['read'])] })
+      const { bytes, file } = await lockFile(photo, 'image/jpeg')
+      const locked = await lock({ text: 'The door code is on the photo.', files: [file] }, lockKeysOf(body))
+      assert.deepEqual(locked.files, [lockedFileName(file)], 'lock() names them outside from the inside')
+      assert.equal((await upload([host.url], bytes, LOCKED_FILE_TYPE))[0]!.error, 'unnamed', 'nothing names them yet')
+      await write([host.url], [entry(alice, 'profile', body, T0), entry(alice, 'door/1', locked, T0)])
+      assert.deepEqual((await upload([host.url], bytes, LOCKED_FILE_TYPE)).map((o) => o.ok), [true])
+      assert.equal((await upload([host.url], bytes, 'image/jpeg'))[0]!.error, 'shape', 'its real type is no name a host knows')
+      for (const hidden of ['image/jpeg', file.key, 'door code']) assert.ok(!host.dump().join('\n').includes(hidden), hidden)
+
+      const folder = await readFolder([host.url], alice.address, T0)
+      const onHost = folder.current.get('door/1')!.entry.body!
+      assert.ok(isLocked(onHost))
+      assert.deepEqual(filesOf(onHost), [lockedFileName(file)])
+      const got = await fetchFile(folder.hosts, file.sha256)
+      assert.equal(got!.type, LOCKED_FILE_TYPE)
+      for (const identity of [aliceOpening.identity, access.identity]) {
+        const [inside] = filesIn(await openLocked(onHost, identity))
+        assert.deepEqual([inside!.type, await openFile(got!.bytes, inside!.key)], ['image/jpeg', photo])
+      }
+      await assert.rejects(openLocked(onHost, bobOpening.identity), 'a key it is not locked to finds no file key')
+    } finally {
+      await host.close()
+    }
+  })
+
+  test('a new version, locked to other keys, names the same file with no new upload; a key removed opens the file still, while a host keeps it: it kept the key', async () => {
+    const host = await startHost({ now: () => T0 })
+    try {
+      const { bytes, file } = await lockFile(photo, 'image/jpeg')
+      const v1 = entry(alice, 'door/1', await lock({ text: 'first', files: [file] }, [aliceOpening.openKey, bobOpening.openKey]), T0)
+      await write([host.url], [v1])
+      await upload([host.url], bytes, LOCKED_FILE_TYPE)
+      const bobsKey = filesIn(await openLocked(v1.body!, bobOpening.identity))[0]!.key
+      const v2 = entry(alice, 'door/1', await lock({ text: 'second', files: [file] }, [aliceOpening.openKey]), T0 + 1)
+      await write([host.url], [v2])
+      assert.equal((await upload([host.url], bytes, LOCKED_FILE_TYPE))[0]!.message, 'already here', 'stored once')
+      await assert.rejects(openLocked(v2.body!, bobOpening.identity), 'Bob opens no new version')
+      assert.deepEqual(await openFile((await fetchFile([host.url], file.sha256))!.bytes, bobsKey), photo, 'what a key opened, it keeps: the file too')
+    } finally {
+      await host.close()
+    }
+  })
+
+  test('outside, a locked body names locked files only [files]; inside, each is { sha256, type, size, key } [files]; and whoever opens it checks the outside names exactly the files it holds the keys to [files]', async () => {
+    const { file } = await lockFile(photo, 'image/jpeg')
+    const other = (await lockFile(photo, 'image/png')).file
+    const keys = [aliceOpening.openKey]
+    const locked = await lock({ text: 'x', files: [file] }, keys)
+    assert.deepEqual(await openLocked(locked, aliceOpening.identity), { text: 'x', files: [file] })
+
+    assert.throws(() => entry(alice, 'door/1', { ...locked, files: [{ ...lockedFileName(file), type: 'image/jpeg' }] }, T0), code('files'), 'a host and every reader refuse it')
+    assert.ok(entry(alice, 'door/1', { private: 'x', about: 'public', files: [fileOf(photo, 'image/jpeg')] }, T0), 'with any other field beside them, a body is not locked, and its files are public')
+
+    for (const files of [[fileOf(photo, 'image/jpeg')], [{ ...file, key: 'x' }], [{ ...file, more: 1 }], [{ ...file, type: 'image' }], 'x']) {
+      await assert.rejects(lock({ text: 'x', files } as Body, keys), code('files'), JSON.stringify(files))
+    }
+    const outsides = [undefined, [], [lockedFileName(other)], [lockedFileName(file), lockedFileName(other)], [{ ...lockedFileName(file), size: file.size + 1 }]]
+    for (const files of outsides) await assert.rejects(openLocked({ private: locked.private, ...(files && { files }) }, aliceOpening.identity), code('files'), JSON.stringify(files))
+    const bare = await lock({ text: 'x' }, keys)
+    await assert.rejects(openLocked({ ...bare, files: [lockedFileName(file)] }, aliceOpening.identity), code('files'), 'naming a file it holds no key to')
+    assert.equal(await seedOf({ ...(await lock({ seed: b64u.encode(SEED) }, keys)), files: [lockedFileName(file)] }, aliceOpening.identity), null, 'a seed entry that names a file names no seed')
   })
 })
 

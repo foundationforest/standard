@@ -161,10 +161,10 @@ encryption key, what it can do, and when it ended:
 
 ### Locked entries
 
-A locked entry's body is `{ "private": <base64url of an age file> }` and nothing else, age being a
-widely used encryption format. The age file is the envelope: the canonical text of an object under
-a random key made for it, and that key locked once to each public encryption key (`lock`,
-`openLocked`).
+A locked entry's body is `{ "private": <base64url of an age file>, "files"?: [ … ] }` and nothing
+else, age being a widely used encryption format. The age file is the envelope: the canonical text
+of an object under a random key made for it, and that key locked once to each public encryption key
+(`lock`, `openLocked`).
 
 - **It is locked to the main key's public encryption key, and to each listed key that can `read`
   and has no `until`** (`lockKeysOf`, which refuses a profile entry with no `openKey` [`locked`]).
@@ -179,11 +179,12 @@ a random key made for it, and that key locked once to each public encryption key
   time and size, and how many keys it is locked to (`lockCount`), never which: each stanza holds
   only its encapsulation.
 - A key removed reads no new version, which is locked to the rest; what it opened, it keeps.
-- It carries no files: anyone fetches a file by its hash, so naming one would publish it.
+- Its `files` name locked files only (Files): anyone fetches a file by its hash, so a file a locked
+  entry carries is locked too.
 
 ### Files
 
-Any body that is not locked MAY carry `files`, the files it names:
+Any body MAY carry `files`, the files it names:
 
 ```
 "files": [ { "sha256": <hex>, "type": <media type>, "size": <bytes> }, … ]
@@ -204,6 +205,45 @@ Any body that is not locked MAY carry `files`, the files it names:
   The reader checks the bytes' SHA-256 wherever they came from: a host that serves other bytes is
   skipped.
 
+**Locked files.** What a locked entry or a message carries is a locked file, so nothing outside says
+what it is:
+
+- **A locked file** is the file's bytes as an age file, locked to one post-quantum hybrid key made
+  for that file alone (`lockFile`; `openFile` opens it with its key). Outside, its name is that age
+  file's `sha256` and `size`, and the type `application/octet-stream` (`LOCKED_FILE_TYPE`). A host
+  takes and keeps it as any file: while a current entry names it.
+- **Inside,** where the signature covers them, an envelope names its locked files in its own
+  `files`, each with its real type and its key: in a locked entry, in the object it locks; in a
+  message, beside `body`.
+
+  ```
+  "files": [ { "sha256": <hex>, "type": <media type>, "size": <bytes>,
+               "key": <AGE-SECRET-KEY-PQ-1…> }, … ]
+  ```
+
+  `sha256` and `size` are the locked file's, as outside; `type` is the file's own; `key` is its key
+  as age writes it, so any age tool opens the file. The name is `files` inside too, so a body keeps
+  its files under one name whether it is written public or locked.
+- **A locked entry names them outside too,** in its `files` beside `private`: the inside's items in
+  the same order, each without `key` and with the type `application/octet-stream`, and none when
+  the inside has none. Any other type is refused there [`files`]. `lock` writes it so, and whoever
+  opens the entry checks it (`openLocked`) [`files`]: a host keeps only what the outside names, and
+  a reader opens only what the inside gives a key to.
+- **A message names its files inside only,** and its inbox entry none, so the inbox shows no hash
+  and nothing public links the sender's folder to it. Each MUST be named outside by an entry in its
+  sender's folder, or no host keeps it; the main way is the sender's locked copy of the message,
+  the signed message itself, locked as any entry there (`signMessage`, `lock`, `inboxEntryOf`). The
+  sender writes that entry and uploads the files, then leaves the message. The recipient's app
+  fetches each from the sender's hosts, `host` or those its profile entry names, and checks the
+  hash (`fetchFile`).
+- **So a sent file is locked once and stored once,** in the sender's folder, and kept as long as
+  that entry is: deleting it takes the file, once its hosts' keep days pass, from anyone who has not
+  kept their own. A recipient keeps its own by locking the file again into its own folder, a new
+  key and a new hash, so it links nothing; a file sent on is locked again too.
+- **The key is the file's own** so one file serves every envelope that names it, whatever keys each
+  is locked to: the message and the sender's copy give the same key, and a new version of a locked
+  entry, locked to a key more or one fewer, names the same file without uploading it again.
+
 ### The inbox
 
 An inbox entry is what anyone leaves in a folder whose profile entry has `openKey`:
@@ -223,7 +263,7 @@ Locked inside it is one message:
 
 ```
 { "from": <address>, "to": <address>, "key"?: <address>, "host"?: <origin>,
-  "time": <ms since 1970>, "body": <object>, "sig": <base64url> }
+  "time": <ms since 1970>, "body": <object>, "files"?: [ … ], "sig": <base64url> }
 ```
 
 - `from` is the sender's profile, and `to` the folder it is left in. `key`, when present, is the
@@ -232,6 +272,8 @@ Locked inside it is one message:
 - `host`, which a message MAY carry, is one of `from`'s hosts, an origin as a profile entry writes
   it: where the sender's folder is.
 - `body` is the two apps' to agree; the main way, for a plain message, is `{ "text": <text> }`.
+- `files`, beside `body`, names the locked files the message carries, each with its key; an entry
+  in the sender's folder names them outside, and the inbox entry none (Files).
 - `sig` is EdDSA-Poseidon, strict as an entry's, by `key` or `from`, over UTF-8 of the message's
   canonical text without `sig`. It signs `to`, so nobody can move a message to another inbox as its
   sender's.
@@ -417,14 +459,16 @@ payment it asks for, the check runs it all.
   counting, and an inbox entry from when it arrived; a file while a current entry names it, then for
   those days. A host that drops a current entry withholds it.
 - **Spam:** how many inbox entries it takes, for which folders, and from where.
-- **The rest:** which file types it takes, rate limits, logging and storage.
+- **Types:** which file types it takes. A locked file's is always `application/octet-stream`, so a
+  host that refuses that type takes no locked file.
+- **The rest:** rate limits, logging and storage.
 
 ## Use it
 
 ```ts
 import { mainKey, newAccessKey, openingHalf } from '@foundationforest/keys'
-import { entry, leave, readFolder, readInbox, write } from '@foundationforest/folders'
-import { inboxEntry, openInbox } from '@foundationforest/folders/locked'
+import { LOCKED_FILE_TYPE, entry, fetchFile, leave, readFolder, readInbox, signMessage, upload, write } from '@foundationforest/folders'
+import { inboxEntry, inboxEntryOf, lock, lockFile, openFile, openInbox } from '@foundationforest/folders/locked'
 
 // A profile with one listing, handing out an access key that can write and read the inbox.
 const me = await mainKey(seed, 'tutoring/tutor')
@@ -442,6 +486,18 @@ const them = await mainKey(otherSeed, 'tutoring/student')
 const folder = await readFolder([host], me.address, Date.now())
 await leave(folder.hosts, [await inboxEntry(them, me.address, { text: 'Is Tuesday at six free?' }, Date.now(), folder.current.get('profile')!.entry.body)])
 for (const e of (await readInbox(host, me.address)).entries) console.log((await openInbox(e.entry, ai.identity)).message.body)
+
+// It sends a photo: locked once, named by its own locked copy of the message, stored on its own host.
+const photo = await lockFile(jpeg, 'image/jpeg')
+const sent = signMessage(them, me.address, { text: 'This is the book.' }, Date.now(), theirHost, [photo.file])
+await write([theirHost], [entry(them, 'sent/1', await lock(sent, [(await openingHalf(them.secret)).openKey]), Date.now())])
+await upload([theirHost], photo.bytes, LOCKED_FILE_TYPE)
+await leave(folder.hosts, [await inboxEntryOf(sent, folder.current.get('profile')!.entry.body)])
+// The message gives the photo's key; the sender's host gives its bytes, checked by their hash.
+for (const e of (await readInbox(host, me.address)).entries) {
+  const { message } = await openInbox(e.entry, ai.identity)
+  for (const f of message.files ?? []) console.log(f.type, await openFile((await fetchFile([message.host!], f.sha256))!.bytes, f.key))
+}
 ```
 
 The import paths are `@foundationforest/folders`, `/locked`, `/check` and `/schemas/profile.json`,
@@ -506,6 +562,9 @@ second SHA-256 and a second EdDSA-Poseidon, and checks both proofs in
 - A host refuses every entry an ended key signed, so a host the folder moves to or adds later never
   holds them; the main key writes again what it keeps.
 - What a key opened, it keeps, and it can still open an older version a host or a copy holds.
+- A locked file shows its size and when it came, never what it is.
+- Whoever can open an envelope can open its files, and keeps their keys: a key removed still opens a
+  file an earlier version named, while a host keeps it.
 - A file is only as true as its hash: a host checks the hash and the size, never the type.
 - A delete is a request: whoever fetched what was public has it.
 - No forward secrecy: an encryption key that leaks opens every envelope locked to it that a host or
