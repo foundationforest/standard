@@ -2,8 +2,9 @@
 // (README.md, Hosts). It writes to the host from two profiles of one seed, under the labels in
 // CHECK_LABELS, and an access key it makes, and checks each answer against the host API: taking an
 // entry in, access keys and ending one, reading, taking an inbox entry in, the inbox's list, taking
-// a file in, and taking a locked file an inbox entry names: it leaves a message carrying one,
-// uploads it, fetches it, and opens it with the key the message carries.
+// a file in, and a locked file sent in a message: one profile names it in a locked entry, uploads
+// it, and leaves the other a message carrying its key; the other opens the message, fetches the
+// file from the sender's host, and opens it.
 //
 // A refusal the host API lets a host make by its own choice is no failure: the first profile entry
 // of a folder it does not hold yet, an entry, an inbox entry or a file it does not take, a size it
@@ -14,11 +15,11 @@
 import { mainKey, newAccessKey, openingHalf, serviceKey } from '@foundationforest/keys'
 import { hex, utf8 } from './bytes.ts'
 import { canonical } from './canonical.ts'
-import { type Payment, READ_TIMEOUT_MS, type Result, getFile, readAll, readInbox, readPage } from './client.ts'
+import { type Payment, READ_TIMEOUT_MS, type Result, fetchFile, getFile, readAll, readInbox, readPage } from './client.ts'
 import { type Body, MAX_FUTURE_MS, type SignedEntry, encodeEntry, entryId, signAs, signingInput, unsignedOf } from './entry.ts'
 import { LOCKED_FILE_TYPE, fileOf } from './files.ts'
-import { type InboxEntry, encodeInbox, inboxId } from './inbox.ts'
-import { inboxEntry, lock, lockCount, lockFile, openFile, openInbox } from './locked.ts'
+import { type InboxEntry, encodeInbox, inboxId, signMessage } from './inbox.ts'
+import { inboxEntry, inboxEntryOf, lock, lockCount, lockFile, openFile, openInbox } from './locked.ts'
 import { lockKeysOf, normalizeOrigin } from './profile.ts'
 import { entry } from './write.ts'
 
@@ -250,7 +251,6 @@ export async function checkHost(url: string, options: CheckOptions = {}): Promis
       [canonical({ ...one, v: 2 }), 'version', 'an inbox entry of v 2'],
       [canonical({ ...one, to: 'x' }), 'key', 'an inbox entry to no address'],
       [canonical({ ...one, private: one.private + '!' }), 'shape', 'an inbox entry whose envelope is not base64url'],
-      [canonical({ ...one, files: [{ sha256: '0'.repeat(64), type: 'image/png', size: 1 }] }), 'files', 'an inbox entry naming a file that is not locked'],
     ])
     await takeInbox(one, 'an inbox entry')
     await refuses('/v1/inbox', [[encodeInbox(one), 'duplicate', 'the same inbox entry again']])
@@ -318,27 +318,33 @@ export async function checkHost(url: string, options: CheckOptions = {}): Promis
     expect(got.status === 200 && got.type === type && hex.encode(got.bytes) === hex.encode(bytes), 'the bytes were not served back, with their type')
   })
 
-  await run('takes a locked file’s bytes while an inbox entry names them, and serves them back for whoever opens the message to open', async () => {
+  await run('takes a locked file’s bytes while a locked entry names them, and serves them to whoever opens a message that carries their key', async () => {
     needsFolders()
+    await takeEntry(entry(b!, 'profile', bProfile(), time()), 'a profile entry')
     const plain = crypto.getRandomValues(new Uint8Array(64))
     const locked = await lockFile(plain, type)
-    const left = await inboxEntry(b!, a!.address, { text: 'a file' }, time(), aProfile(), host, [locked.file])
-    await takeInbox(left, 'an inbox entry naming a locked file')
+    // a sends b a message carrying the file; a's own locked copy of it names the file, on a's host.
+    const sent = signMessage(a!, b!.address, { text: 'a file' }, time(), host, [locked.file])
+    await takeEntry(entry(a!, 'check/sent', await lock(sent, lockKeysOf(aProfile())), time()), 'a locked entry naming a locked file')
     const answer = await put(locked.file.sha256, LOCKED_FILE_TYPE, locked.bytes)
-    expect(answer === 'ok', `the locked file an inbox entry names: answered ${answer}, not ok`)
-    // The recipient's app: the inbox entry as the host lists it, the message in it, then the file.
+    expect(answer === 'ok', `the locked file a locked entry names: answered ${answer}, not ok`)
+    const left = await inboxEntryOf(sent, bProfile())
+    await takeInbox(left, 'an inbox entry')
+    // b's app: the inbox entry as the host lists it, its message, then the file from a's host.
     let served: InboxEntry | undefined
     for (let cursor = 0, pages = 0; !served; pages++) {
-      const page = await readInbox(host, a!.address, { after: cursor })
+      const page = await readInbox(host, b!.address, { after: cursor })
       expect(page.entries.length > 0 && pages < 1000, 'the inbox list did not serve the inbox entry left')
       served = page.entries.find((e) => e.id === inboxId(left))?.entry
       cursor = page.cursor
     }
-    const { message } = await openInbox(served, aOpening.identity)
-    const got = await fetched(locked.file.sha256)
-    expect(got.status === 200 && got.type === LOCKED_FILE_TYPE && hex.encode(got.bytes) === hex.encode(locked.bytes), `the locked file was not served back as ${LOCKED_FILE_TYPE}`)
-    const opened = await openFile(got.bytes, message.files![0]!.key)
-    expect(hex.encode(opened) === hex.encode(plain) && message.files![0]!.type === type, 'the locked file did not open to the bytes locked, of the type the message gives')
+    const { message } = await openInbox(served, bOpening.identity)
+    const file = message.files?.[0]
+    expect(file !== undefined && file.sha256 === locked.file.sha256, 'the message did not carry the locked file')
+    const got = await fetchFile([message.host!], file.sha256)
+    expect(got !== null && got.type === LOCKED_FILE_TYPE, `the sender’s host did not serve the locked file with its hash, as ${LOCKED_FILE_TYPE}`)
+    const opened = await openFile(got.bytes, file.key)
+    expect(hex.encode(opened) === hex.encode(plain) && file.type === type, 'the locked file did not open to the bytes locked, of the type the message gives')
   })
 
   return results

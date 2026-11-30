@@ -1,20 +1,21 @@
-// Files: bytes an entry or an inbox entry names, such as a photo. A body or an inbox entry carries
+// Files: bytes an entry names, such as a photo. Any body may carry
 //
 //   files: [{ sha256, type, size }, …]
 //
-// and the folder's hosts keep the bytes, uploaded by their hash, while a current entry or an inbox
-// entry they keep names them. Anyone fetches them by hash and checks it.
+// and the folder's hosts keep the bytes, uploaded by their hash, while a current entry names them.
+// Anyone fetches them by hash and checks it.
 //
-// A locked body and an inbox entry name locked files only: each an age file locked to a key made
-// for it alone, named outside by its own hash and size and the type application/octet-stream, so
-// nothing outside says what it is. Inside, the object the envelope holds names the same files in
-// its own `files`, each with its real type and the key that opens it:
+// A locked body names locked files only: each an age file locked to a key made for it alone, named
+// outside by its own hash and size and the type application/octet-stream, so nothing outside says
+// what it is. Inside, the object the envelope holds names the same files in its own `files`, each
+// with its real type and the key that opens it:
 //
 //   files: [{ sha256, type, size, key }, …]
 //
-// The outside list is exactly the inside one, each without its key and with LOCKED_FILE_TYPE
-// (lockedFileName). Locking and opening a file needs age, and is lockFile() and openFile() in
-// locked.ts.
+// A locked body's outside list is exactly the inside one, each without its key and with
+// LOCKED_FILE_TYPE (lockedFileName). A message names its files inside only, the same way, and an
+// entry in its sender's folder names them outside. Locking and opening a file needs age, and is
+// lockFile() and openFile() in locked.ts.
 
 import { sha256 } from '@noble/hashes/sha2.js'
 import { hex } from './bytes.ts'
@@ -71,22 +72,23 @@ function checkName(file: { [key: string]: unknown }): void {
 }
 
 /**
- * A body's or an inbox entry's `files`: a list of file names, each exactly `{ sha256, type, size }`.
- * `locked`, for a locked body and an inbox entry: each names a locked file, its type
- * LOCKED_FILE_TYPE, so nothing outside says what it is. Throws FolderError with code `files`.
+ * A body's `files`: a list of file names, each exactly `{ sha256, type, size }`. `locked`, for a
+ * locked body: each names a locked file, its type LOCKED_FILE_TYPE, so nothing outside says what it
+ * is. Throws FolderError with code `files`.
  */
 export function checkFiles(value: unknown, locked = false): asserts value is FileName[] {
   if (!Array.isArray(value)) fail('files', 'files is a list')
   for (const file of value as unknown[]) {
     if (!isObject(file) || Object.keys(file).some((f) => !FIELDS.includes(f))) fail('files', 'a file is { sha256, type, size } and nothing else')
     checkName(file)
-    if (locked && file.type !== LOCKED_FILE_TYPE) fail('files', `a locked body or an inbox entry names locked files only, each of type ${LOCKED_FILE_TYPE}`)
+    if (locked && file.type !== LOCKED_FILE_TYPE) fail('files', `a locked body names locked files only, each of type ${LOCKED_FILE_TYPE}`)
   }
 }
 
 /**
- * The `files` inside an envelope: a list of locked files, each exactly `{ sha256, type, size, key }`,
- * the key age's hybrid identity in its one spelling. Throws FolderError with code `files`.
+ * The `files` inside an envelope, a locked entry's or a message's: a list of locked files, each
+ * exactly `{ sha256, type, size, key }`, the key age's hybrid identity in its one spelling. Throws
+ * FolderError with code `files`.
  */
 export function checkLockedFiles(value: unknown): asserts value is LockedFile[] {
   if (!Array.isArray(value)) fail('files', 'files is a list')
@@ -103,8 +105,8 @@ export function lockedFileName(file: LockedFile): FileName {
 }
 
 /**
- * The files a body or an inbox entry names, outside: what its hosts keep. None for a delete, for
- * one with no `files`, or when its `files` does not check.
+ * The files a body names, outside: what its folder's hosts keep. None for a delete, for a body with
+ * no `files`, or when its `files` does not check.
  */
 export function filesOf(value: { [key: string]: Json } | null | undefined): FileName[] {
   const files = value?.files

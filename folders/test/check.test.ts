@@ -171,7 +171,7 @@ describe('the host check', () => {
       const results = await checkHost(url)
       assert.ok(results.every((r) => r.status === 'ok'), statuses(results).join('\n'))
       to = 'http://example.com'
-      assert.deepEqual(failed(await checkHost(url)), ['takes a file’s bytes only while a current entry names them, serves them with their type, and refuses bytes that do not match', 'takes a locked file’s bytes while an inbox entry names them, and serves them back for whoever opens the message to open'])
+      assert.deepEqual(failed(await checkHost(url)), ['takes a file’s bytes only while a current entry names them, serves them with their type, and refuses bytes that do not match', 'takes a locked file’s bytes while a locked entry names them, and serves them to whoever opens a message that carries their key'])
     } finally {
       front.closeAllConnections()
       await new Promise((resolve) => front.close(resolve))
@@ -238,14 +238,14 @@ describe('the host check', () => {
         return out.error === 'unnamed' ? { ok: true } : out
       }
     }, 'takes a file’s bytes only while a current entry names them, serves them with their type, and refuses bytes that do not match'],
-    ['takes no bytes an inbox entry names', (h) => {
+    ['takes no bytes a locked entry names', (h) => {
       const upload = h.upload.bind(h)
       h.upload = async (name, type, bytes) => (type === 'application/octet-stream' ? { ok: false, error: 'unnamed', message: 'no current entry here names these bytes' } : upload(name, type, bytes))
-    }, 'takes a locked file’s bytes while an inbox entry names them, and serves them back for whoever opens the message to open'],
-    ['takes an inbox entry naming a file that is not locked', (h) => {
-      const leave = h.leave.bind(h)
-      h.leave = async (lines) => (await leave(lines)).map((r) => (r.error === 'files' ? { i: r.i, id: r.id, ok: true } : r))
-    }, 'takes an inbox entry for a folder whose profile entry has openKey, and refuses each check in the host API’s order'],
+    }, 'takes a locked file’s bytes while a locked entry names them, and serves them to whoever opens a message that carries their key'],
+    ['takes a locked entry naming a file that is not locked', (h) => {
+      const accept = h.accept.bind(h)
+      h.accept = async (lines) => (await accept(lines)).map((r) => (r.error === 'files' && lines[r.i]!.includes('"private"') ? { i: r.i, id: r.id, ok: true } : r))
+    }, 'refuses an entry that does not check, each with its code'],
   ]
   for (const [what, breakIt, checks] of broken) {
     test(`a host that ${what} fails the check for it`, async () => {

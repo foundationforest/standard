@@ -126,14 +126,15 @@ export class TestHost {
   // ------------------------------------------------------------------------------------------
   // Files: Taking a file in.
 
-  /** Whether a current entry in a folder this host holds, or an inbox entry it keeps, names this file. */
+  /** Whether a current entry in a folder this host holds names this file. */
   private named(sha256: string, type?: string, size?: number): boolean {
-    const names = (body: Parameters<typeof filesOf>[0]) => filesOf(body).some((f) => f.sha256 === sha256 && (type === undefined || (f.type === type && f.size === size)))
     const now = this.now()
     for (const profile of new Set(this.entries.map((r) => r.profile))) {
-      for (const c of liveContent(this.view(profile, now)).values()) if (names(c.entry.body)) return true
+      for (const c of liveContent(this.view(profile, now)).values()) {
+        if (filesOf(c.entry.body).some((f) => f.sha256 === sha256 && (type === undefined || (f.type === type && f.size === size)))) return true
+      }
     }
-    return this.inbox.some((r) => names(JSON.parse(r.text)))
+    return false
   }
 
   async upload(name: string, type: string, bytes: Uint8Array, payment?: string): Promise<Answer> {

@@ -270,9 +270,9 @@ export type FileOutcome = { host: string; status: number; ok: boolean; error?: s
 
 /**
  * Upload a file's bytes to each of a folder's hosts (PUT /v1/files/<sha256>), as `type`. A host
- * takes them only while a current entry it holds, or an inbox entry it keeps, names them, by their
- * hash, type and size (fileOf): write that entry, or leave that inbox entry, first. A locked file
- * (lockFile) goes up as its locked bytes, of type LOCKED_FILE_TYPE.
+ * takes them only while a current entry it holds names them, by their hash, type and size
+ * (fileOf): write that entry first. A locked file (lockFile) goes up as its locked bytes, of type
+ * LOCKED_FILE_TYPE.
  */
 export async function upload(hosts: string[], bytes: Uint8Array, type: string, how: WriteHow = {}): Promise<FileOutcome[]> {
   const name = fileOf(bytes, type)

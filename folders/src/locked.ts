@@ -1,7 +1,7 @@
-// Locked entries and inbox entries: bodies only chosen keys open. A locked body on a host is `{
-// private: <age file, base64url>, files? }`. The age file is the envelope: one random file key per
-// body, locked once to each public encryption key, naming none of them. Each public encryption key
-// is age's post-quantum hybrid (mlkem768x25519: ML-KEM-768 with X25519), `age1pq1…`, from an
+// Locked entries and inbox entries: bodies only chosen keys open. A locked body on a host is
+// `{ private: <age file, base64url>, files? }`. The age file is the envelope: one random file key
+// per body, locked once to each public encryption key, naming none of them. Each public encryption
+// key is age's post-quantum hybrid (mlkem768x25519: ML-KEM-768 with X25519), `age1pq1…`, from an
 // encryption key (keys/'s openingHalf). The entry around the envelope is signed as usual, so no
 // reader can forge content for the others.
 //
@@ -15,16 +15,17 @@
 //
 // An inbox entry's `private` is one of these envelopes, holding one signed message, locked to the
 // public encryption keys the folder's profile entry gives for its inbox (inboxLockKeysOf).
-// inboxEntry() signs and locks one; openInbox() opens one and checks its message.
+// inboxEntry() signs and locks one, inboxEntryOf() locks a message already signed; openInbox()
+// opens one and checks its message.
 //
 // Locked files: a file's bytes as an age file, locked to one post-quantum hybrid key made for that
-// file alone (lockFile; openFile opens it). Whatever names it outside, a locked body or an inbox
-// entry, shows only its hash and size, as application/octet-stream; the object the envelope holds
-// names it in its own `files`, with its real type and its key, where the signature covers them: in
-// a message beside `body`, in a locked entry in the object it locks. lock() writes the outside
-// `files` from the inside, and openLocked() and openInbox() check that they match (files.ts). So
-// the file is locked once, whatever keys each envelope that names it is locked to, and whoever
-// opens one of them opens it.
+// file alone (lockFile; openFile opens it). A locked body names it outside by its hash and size
+// alone, as application/octet-stream, and the object it locks names it in its own `files`, with its
+// real type and its key: lock() writes the outside from the inside, and openLocked() checks that
+// they match (files.ts). A message names its files inside only, beside `body`, and the inbox entry
+// none: an entry in the sender's folder names them outside, the main way its locked copy of the
+// message, so the file is stored once, on the sender's hosts, and nothing public links that folder
+// to the inbox. The key is the file's own, so whoever opens any envelope that names it opens it.
 //
 // A Profiles folder's seed entry, at SEED_PATH, is one of these envelopes too, locked to that
 // folder's own encryption key alone and holding the seed its own seed stands for; seedOf() opens
@@ -48,6 +49,12 @@ export { isLocked }
  * body names them outside too, each by its hash and size alone, as LOCKED_FILE_TYPE.
  */
 export async function lock(body: Body, openKeys: string[]): Promise<{ private: string; files?: FileName[] }> {
+  const files = outside(body)
+  return { private: await envelope(body, openKeys), ...(files && { files }) }
+}
+
+/** An envelope, base64url: `value` locked to these public encryption keys, and nothing outside it. */
+async function envelope(value: Body, openKeys: string[]): Promise<string> {
   if (!openKeys.length) throw new Error('lock it to at least one key')
   const encrypter = new Encrypter()
   for (const openKey of openKeys) {
@@ -55,8 +62,7 @@ export async function lock(body: Body, openKeys: string[]): Promise<{ private: s
     if (typeof openKey !== 'string' || !openKey.startsWith('age1pq1')) throw new Error('an open key is an age post-quantum hybrid key, age1pq1…')
     encrypter.addRecipient(openKey)
   }
-  const files = outside(body)
-  return { private: b64u.encode(await encrypter.encrypt(canonical(body))), ...(files && { files }) }
+  return b64u.encode(await encrypter.encrypt(canonical(value)))
 }
 
 /** The `files` an envelope holding `inside` is named by outside: none when it names none. Throws FolderError `files`. */
@@ -98,7 +104,8 @@ async function openEnvelope(envelope: string, identity: string): Promise<Body> {
 /**
  * A locked file: `bytes` as an age file, locked to one post-quantum hybrid key made for it alone.
  * `bytes` out is what is uploaded, as LOCKED_FILE_TYPE; `file` is how an envelope names it, its key
- * and real `type` among it: put it in the `files` of what is locked (lock, inboxEntry).
+ * and real `type` among it: put it in the `files` of a body to lock (lock), or of a message
+ * (signMessage), which an entry in the sender's folder then names.
  */
 export async function lockFile(bytes: Uint8Array, type: string): Promise<{ bytes: Uint8Array; file: LockedFile }> {
   if (!isMediaType(type)) fail('files', 'type is type/subtype in lower case, at most 255 characters')
@@ -158,21 +165,31 @@ export async function seedOf(body: Body | null | undefined, identity: string): P
  * An inbox entry for `to`'s folder: a message, signed by the writer (the sender's main key, or an
  * access key its profile entry lists with message), locked to the public encryption keys
  * `toProfile`, to's current profile entry's body, gives for its inbox, and nothing else. `host` is
- * one of the sender's hosts. `files`, the locked files it carries (lockFile), go in the message
- * beside its body, and the inbox entry names them outside; upload each after leaving it.
+ * one of the sender's hosts.
  */
-export async function inboxEntry(writer: Writer, to: string, body: Body, time: number, toProfile: Body | null | undefined, host?: string, files?: LockedFile[]): Promise<InboxEntry> {
-  const message = signMessage(writer, to, body, time, host, files)
-  return { v: 1, to, ...(await lock(message, inboxLockKeysOf(toProfile))) }
+export async function inboxEntry(writer: Writer, to: string, body: Body, time: number, toProfile: Body | null | undefined, host?: string): Promise<InboxEntry> {
+  return inboxEntryOf(signMessage(writer, to, body, time, host), toProfile)
+}
+
+/**
+ * An inbox entry holding a message already signed (signMessage), for the folder it is to: locked
+ * to the public encryption keys `toProfile`, that folder's current profile entry's body, gives for
+ * its inbox, and naming no file outside, whatever the message carries. A message with files goes
+ * after the entry in the sender's folder that names them, the main way its locked copy of this
+ * message, and after their upload to the sender's hosts.
+ */
+export async function inboxEntryOf(message: SignedMessage, toProfile: Body | null | undefined): Promise<InboxEntry> {
+  checkMessageShape(message)
+  return { v: 1, to: message.to, private: await envelope(message, inboxLockKeysOf(toProfile)) }
 }
 
 /**
  * An inbox entry, as wire text or as it is, opened with the identity of one of the keys it was
- * locked to, and its message checked: its shape, that it is to this folder, its signature, by its
- * key or its sender's main key, and that the files the inbox entry names are exactly the ones the
- * message holds the keys to. Throws FolderError `to` when the message is to another folder,
- * `signature` when its signature does not hold, and `files` when the files do not match. Whether
- * the sender's profile entry lists the key that signed is senderCounts's.
+ * locked to, and its message checked: its shape, its files' among it, that it is to this folder,
+ * and its signature, by its key or its sender's main key. Throws FolderError `to` when the message
+ * is to another folder, and `signature` when its signature does not hold. Whether the sender's
+ * profile entry lists the key that signed is senderCounts's; its files are fetched from the
+ * sender's hosts (fetchFile), and opened with their keys (openFile).
  */
 export async function openInbox(entry: InboxEntry | string, identity: string): Promise<{ id: string; to: string; message: SignedMessage }> {
   const { entry: e, id } = decodeInbox(typeof entry === 'string' ? entry : encodeInbox(entry))
@@ -180,6 +197,5 @@ export async function openInbox(entry: InboxEntry | string, identity: string): P
   checkMessageShape(message)
   if (message.to !== e.to) throw new FolderError('to', 'the message is to another folder')
   if (!checkMessage(message)) throw new FolderError('signature', 'the message’s signature does not hold')
-  sameFiles(message, e.files)
   return { id, to: e.to, message }
 }
