@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "profile",
-  "description": "A profile's profile entry, at the path `profile` in its folder: one per folder, written by its main key only. A market profile lives in one market, in one role; its label is <market>/<role>, and its profile entry carries both. The Profiles folder's carries only hosts. The fields below are the standard's.",
+  "description": "A profile's profile entry, at the path `profile` in its folder: one per folder, written by its main key only. A market profile lives in one market, in one role; its label is <market>/<role>, and its profile entry carries both. A profile whose label is no market's may carry it as label. The Profiles folder's carries only hosts. The fields below are the standard's.",
   "type": "object",
   "required": [
     "hosts"
@@ -14,6 +14,14 @@
       "market"
     ]
   },
+  "dependentSchemas": {
+    "label": {
+      "properties": {
+        "market": false,
+        "role": false
+      }
+    }
+  },
   "properties": {
     "market": {
       "type": "string",
@@ -24,6 +32,12 @@
       "type": "string",
       "description": "Its role in that market, the second half of its label: any text. Which roles exist, and which count, is the market's and each index's. With market.",
       "maxLength": 64
+    },
+    "label": {
+      "type": "string",
+      "description": "The profile's label, when it is no market's: any text, exactly as keys/'s recipe took it; the main way is the markets repo's one-word label. Never with market or role, which spell a market profile's label instead.",
+      "minLength": 1,
+      "maxLength": 128
     },
     "hosts": {
       "type": "array",
@@ -61,7 +75,7 @@
     },
     "proofs": {
       "type": "array",
-      "description": "Optional. Proofs the profile shows, each one data anyone checks with its circuit's proof check (proofs/), for this profile's key.",
+      "description": "Optional. Proofs the profile shows, each one data anyone checks with its circuit's proof check (proofs/), for this profile's key. A reports item carries every proof of one list of labels, so a longer list never needs more items here.",
       "items": {
         "$ref": "#/$defs/proof"
       },
@@ -187,14 +201,14 @@
     },
     "proof": {
       "type": "object",
-      "description": "One proof, named by its circuit. A reader ignores a proof whose circuit it does not know, so a profile carrying a newer kind stays valid for an older app. A verification and a reputation proof have the shapes below; another circuit's fields are its own.",
+      "description": "One proof, named by its circuit. A reader ignores a proof whose circuit it does not know, so a profile carrying a newer kind stays valid for an older app. A verification, a reports item and a trust proof have the shapes below; another circuit's fields are its own.",
       "required": [
         "circuit"
       ],
       "properties": {
         "circuit": {
           "type": "string",
-          "description": "The circuit that checks it: verification and reputation (proofs/) have the shapes below.",
+          "description": "The circuit that checks it: verification, reports and trust (proofs/) have the shapes below.",
           "pattern": "^[a-z][a-z0-9-]{0,31}$"
         }
       },
@@ -203,12 +217,24 @@
           "if": {
             "properties": {
               "circuit": {
-                "const": "reputation"
+                "const": "reports"
               }
             }
           },
           "then": {
-            "$ref": "#/$defs/reputation"
+            "$ref": "#/$defs/reports"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "circuit": {
+                "const": "trust"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/trust"
           }
         },
         {
@@ -261,27 +287,27 @@
         },
         "proof": {
           "type": "string",
-          "description": "The proof's three points, uncompressed: 256 bytes in base64url without padding, in the reputation proof's order.",
+          "description": "The proof's three points, uncompressed: 256 bytes in base64url without padding. Eight numbers of 32 bytes big-endian, in snarkjs's names pi_a[0], pi_a[1], pi_b[0][1], pi_b[0][0], pi_b[1][1], pi_b[1][0], pi_c[0], pi_c[1]: the order Ethereum's and Solana's BN254 precompiles read.",
           "pattern": "^[A-Za-z0-9_-]{342}$"
         }
       }
     },
-    "reputation": {
+    "reports": {
       "type": "object",
-      "description": "A reputation proof (proofs/): the plain average of the scores of profiles in an index's tree that come from the same seed as this one, which profiles hidden. It holds only for this profile's key, which the proof derives from that seed. What the score means is what the index says its root holds. Everything checkReputation takes but the profile's key, which is the profile's own address.",
+      "description": "A reports item (proofs/): the reports an index's reports list holds on the profiles of the seed behind this one, under every label its slices walk, added up, which profiles hidden. It holds one proof for each slice of the labels, all under one root the index signed, and only for this profile's key, which each proof derives from that seed. Everything checkReports takes but the profile's key, which is the profile's own address, and the reader's own list of labels.",
       "required": [
         "circuit",
         "index",
         "root",
         "time",
         "signature",
-        "score",
-        "proof"
+        "total",
+        "slices"
       ],
       "additionalProperties": false,
       "properties": {
         "circuit": {
-          "const": "reputation"
+          "const": "reports"
         },
         "index": {
           "type": "string",
@@ -292,7 +318,7 @@
         },
         "root": {
           "type": "string",
-          "description": "The root of the index's tree the proof was made against, as 32 big-endian bytes in lowercase hex. The index signed it in decimal text (proofs/).",
+          "description": "The root of the index's list the proof was made against, as 32 big-endian bytes in lowercase hex. The index signed it in decimal text (proofs/).",
           "pattern": "^[0-9a-f]{64}$"
         },
         "time": {
@@ -306,11 +332,110 @@
           "description": "The index's signature over the canonical JSON of { root, time }, the root in decimal text (proofs/): EdDSA-Poseidon on Baby Jubjub, 64 bytes (R8 packed, then S) in base64url without padding.",
           "pattern": "^[A-Za-z0-9_-]{86}$"
         },
-        "score": {
+        "total": {
           "type": "integer",
-          "description": "The score the proof shows: the plain average of the scores of the profiles counted, rounded down.",
+          "description": "The slices' totals, added up: the reports on the person's profiles under every label walked.",
           "minimum": 0,
-          "maximum": 4294967295
+          "maximum": 9007199254740991
+        },
+        "slices": {
+          "type": "array",
+          "description": "One proof for each slice of the labels, as many as the list takes: the host's size for an entry is their only bound.",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "labels",
+              "total",
+              "proof"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "labels": {
+                "type": "array",
+                "description": "The labels this proof walked, one to four, in its order, each exactly as keys/'s recipe takes it.",
+                "minItems": 1,
+                "maxItems": 4,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "total": {
+                "type": "integer",
+                "description": "The reports on the person's profiles under these labels, added up.",
+                "minimum": 0,
+                "maximum": 17179869180
+              },
+              "proof": {
+                "type": "string",
+                "description": "The proof's three points, uncompressed: 256 bytes in base64url without padding. Eight numbers of 32 bytes big-endian, in snarkjs's names pi_a[0], pi_a[1], pi_b[0][1], pi_b[0][0], pi_b[1][1], pi_b[1][0], pi_c[0], pi_c[1]: the order Ethereum's and Solana's BN254 precompiles read.",
+                "pattern": "^[A-Za-z0-9_-]{342}$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "trust": {
+      "type": "object",
+      "description": "A trust proof (proofs/): the index's trust list holds these numbers for the profile under this label whose key comes from the same seed as this one, which profile hidden. It holds only for this profile's key, under another label, which the proof derives from that seed. What the numbers mean is what the index says its list holds. Everything checkTrust takes but the profile's key, which is the profile's own address.",
+      "required": [
+        "circuit",
+        "index",
+        "root",
+        "time",
+        "signature",
+        "label",
+        "numbers",
+        "proof"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "circuit": {
+          "const": "trust"
+        },
+        "index": {
+          "type": "string",
+          "description": "The index's signing key: its address, a packed point on Baby Jubjub in base58.",
+          "minLength": 32,
+          "maxLength": 44,
+          "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+        },
+        "root": {
+          "type": "string",
+          "description": "The root of the index's list the proof was made against, as 32 big-endian bytes in lowercase hex. The index signed it in decimal text (proofs/).",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "time": {
+          "type": "integer",
+          "description": "The time the index signed with the root, ms since 1970.",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "signature": {
+          "type": "string",
+          "description": "The index's signature over the canonical JSON of { root, time }, the root in decimal text (proofs/): EdDSA-Poseidon on Baby Jubjub, 64 bytes (R8 packed, then S) in base64url without padding.",
+          "pattern": "^[A-Za-z0-9_-]{86}$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The label of the profile the numbers were copied from, exactly as keys/'s recipe takes it: the proof's scope is made from it."
+        },
+        "numbers": {
+          "type": "array",
+          "description": "The three numbers the list holds for that profile, as the index wrote them.",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          }
         },
         "proof": {
           "type": "string",

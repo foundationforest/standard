@@ -10,10 +10,10 @@ import { after, describe, test } from 'node:test'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import formats from 'ajv-formats'
 import { accessKey, isEvmAddress, mainKey, payAddresses, pointOf, serviceKey } from '@foundationforest/keys'
-import { checkReputation, checkVerification } from '@foundationforest/proofs'
+import { checkReports, checkTrust, checkVerification } from '@foundationforest/proofs'
 import { checkValue } from '../src/canonical.ts'
 import { checkProfileBody } from '../src/profile.ts'
-import { proofsOf, reputationCheck, verificationCheck } from '../src/proofs.ts'
+import { proofsOf, reportsCheck, trustCheck, verificationCheck } from '../src/proofs.ts'
 import { checkEntry, decodeEntry, encodeEntry } from '../src/entry.ts'
 import { entry } from '../src/write.ts'
 import { SEED, T0, access, aliceOpening, alice, aliceBuyer, listed, profileBody } from './fixtures.ts'
@@ -77,6 +77,17 @@ describe('schemas', () => {
     assert.equal(read('./vectors.json').profilesFolder.profile, (await mainKey(SEED, '')).address)
   })
 
+  test('a label that is no market’s: any text, never beside market and role', () => {
+    const own = { label: 'x', hosts: ['https://host-a.example'] }
+    assert.ok(fits('profile', own), 'a profile entry can be its label and hosts alone')
+    for (const label of ['x', 'two words', 'a/b', 'x'.repeat(128)]) assert.ok(fits('profile', { ...own, label }), label)
+    for (const label of ['', 'x'.repeat(129), 7, null]) assert.ok(!fits('profile', { ...own, label }), String(label))
+    assert.ok(!fits('profile', { ...example('profile'), label: 'x' }), 'beside market and role')
+    assert.ok(!fits('profile', { ...own, market: 'tutoring' }), 'beside market')
+    assert.ok(!fits('profile', { ...own, role: 'seller' }), 'beside role')
+    checkProfileBody(own)
+  })
+
   test('hosts: 1 to 8 distinct origins', () => {
     for (const hosts of [['https://a.example', 'https://b.example:8443'], ['http://127.0.0.1:8080']]) assert.ok(fits('profile', edit('profile', ['hosts'], hosts)), hosts.join())
     for (const hosts of [[], ['https://a.example', 'https://a.example'], ['http://a.example'], ['https://a.example/x'], ['HTTPS://A.EXAMPLE'], Array.from({ length: 9 }, (_, i) => `https://h${i}.example`)]) {
@@ -138,7 +149,7 @@ describe('schemas', () => {
   })
 
   test('a profile’s proofs: up to four; another circuit’s fields are its own', () => {
-    const one = example('profile').proofs[at('reputation')]
+    const one = example('profile').proofs[at('trust')]
     const proofs = (...items: unknown[]) => edit('profile', ['proofs'], items)
     assert.ok(fits('profile', edit('profile', ['proofs'], undefined)), 'optional')
     assert.ok(fits('profile', proofs(one, one, one, one)))
@@ -146,39 +157,86 @@ describe('schemas', () => {
     const later = { circuit: 'kyc-age', over: 18, anything: { at: ['all'] } }
     assert.ok(fits('profile', proofs(later, one)), 'a circuit nobody defined yet is not refused, so an older app ignores it')
     assert.ok(checkEntry(entry(alice, 'profile', proofs(later, one), T0)), 'and a profile entry carries it')
-    assert.deepEqual(proofsOf(proofs(later, one, 'x', null)).map((p) => p.circuit), ['kyc-age', 'reputation'], 'what proofsOf hands on')
-    for (const circuit of [undefined, '', 'Reputation', '1x', 'x_y', 'x'.repeat(33), 7]) {
+    assert.deepEqual(proofsOf(proofs(later, one, 'x', null)).map((p) => p.circuit), ['kyc-age', 'trust'], 'what proofsOf hands on')
+    for (const circuit of [undefined, '', 'Trust', '1x', 'x_y', 'x'.repeat(33), 7]) {
       assert.ok(!fits('profile', proofs({ ...later, circuit })), String(circuit))
     }
   })
 
-  test('the example’s reputation proof holds for the profile’s address, as checkReputation takes it; each field keeps its shape', async () => {
-    const i = at('reputation')
+  // The index's key, root, time and signature, as a trust proof and a reports item carry them.
+  const signedBad = (shown: { [field: string]: any }) => ({
+    index: ['x', alice.address.replace(/^./, '0'), 'I'.repeat(44)],
+    root: [shown.root.toUpperCase(), shown.root.slice(1), '0x' + shown.root.slice(2), BigInt('0x' + shown.root).toString()],
+    time: [-1, 1.5, 2 ** 53, '1790812800000'],
+    signature: [shown.signature.slice(1), shown.signature + 'A', shown.signature.replace(/^./, '+'), shown.signature + '=='],
+  })
+
+  test('the example’s trust proof holds for the profile’s address, as checkTrust takes it; each field keeps its shape', async () => {
+    const i = at('trust')
     const shown = example('profile').proofs[i]
     const set = (field: string, value: unknown) => edit('profile', ['proofs', i, field], value)
     assert.equal(shown.index, serviceKey(new Uint8Array(32).fill(0x2d)).address, 'the example index’s key (scripts/example-profile.ts)')
-    const check = reputationCheck(shown, alice.address)!
-    assert.equal(await checkReputation(check), true)
-    assert.equal(await checkReputation({ ...check, profile: aliceBuyer.address }), false, 'nor on another profile')
-    assert.equal(await checkReputation({ ...check, score: check.score + 1n }), false, 'nor with another score')
-    assert.equal(reputationCheck({ ...shown, root: 'x' }, alice.address), null)
+    const check = trustCheck(shown, alice.address)!
+    assert.equal(await checkTrust(check), true)
+    assert.equal(await checkTrust({ ...check, profile: aliceBuyer.address }), false, 'nor on the profile it copies from')
+    assert.equal(await checkTrust({ ...check, label: 'cleaning/seller' }), false, 'nor from another label')
+    assert.equal(await checkTrust({ ...check, numbers: [check.numbers[0]! + 1n, ...check.numbers.slice(1)] }), false, 'nor with another number')
+    assert.equal(trustCheck({ ...shown, root: 'x' }, alice.address), null)
+    assert.equal(trustCheck({ ...shown, numbers: [1, -1, 1] }, alice.address), null)
 
-    assert.ok(!fits('profile', set('label', 'tutoring/buyer')), 'the label a proof once showed, too')
-    for (const field of ['index', 'root', 'time', 'signature', 'score', 'proof']) assert.ok(!fits('profile', set(field, undefined)), field)
-    assert.ok(!fits('profile', set('extra', 1)), 'a reputation proof carries nothing its proof check does not take')
+    for (const field of ['index', 'root', 'time', 'signature', 'label', 'numbers', 'proof']) assert.ok(!fits('profile', set(field, undefined)), field)
+    assert.ok(!fits('profile', set('extra', 1)), 'a trust proof carries nothing its proof check does not take')
+    assert.ok(!fits('profile', set('score', 87)), 'the score a proof once showed, too')
     const bad: { [field: string]: unknown[] } = {
-      index: ['x', alice.address.replace(/^./, '0'), 'I'.repeat(44)],
-      root: [shown.root.toUpperCase(), shown.root.slice(1), '0x' + shown.root.slice(2), BigInt('0x' + shown.root).toString()],
-      time: [-1, 1.5, 2 ** 53, '1790812800000'],
-      signature: [shown.signature.slice(1), shown.signature + 'A', shown.signature.replace(/^./, '+'), shown.signature + '=='],
-      score: [-1, 2 ** 32, 8.7, '87'],
+      ...signedBad(shown),
+      label: ['', 'x'.repeat(129), 1],
+      numbers: [[1, 2], [1, 2, 3, 4], [1, 2, -1], [1, 2, 2 ** 32], [1, 2, 8.7], [1, 2, '3'], 3],
       proof: [shown.proof.slice(1), shown.proof + 'A', shown.proof.replace(/^./, '/')],
     }
     for (const [field, values] of Object.entries(bad)) {
       for (const value of values) assert.ok(!fits('profile', set(field, value)), `${field} ${JSON.stringify(value)}`)
     }
-    assert.ok(fits('profile', set('score', 2 ** 32 - 1)), 'the largest score')
+    assert.ok(fits('profile', set('numbers', [0, 2 ** 32 - 1, 0])), 'the largest number')
     assert.ok(fits('profile', set('time', 2 ** 53 - 1)), 'the latest time')
+  })
+
+  test('the example’s reports item holds for the profile’s address and the reader’s list, as checkReports takes it; each field keeps its shape', async () => {
+    const i = at('reports')
+    const shown = example('profile').proofs[i]
+    const set = (field: string, value: unknown) => edit('profile', ['proofs', i, field], value)
+    const setSlice = (field: string, value: unknown) => edit('profile', ['proofs', i, 'slices', 0, field], value)
+    const labels = ['tutoring/seller', 'tutoring/buyer', 'cleaning/seller', 'cleaning/buyer', 'moving/seller', 'moving/buyer']
+    assert.deepEqual(shown.slices.map((s: { labels: string[] }) => s.labels), [labels.slice(0, 4), labels.slice(4)], 'two slices (scripts/example-profile.ts)')
+    const check = reportsCheck(shown, alice.address)!
+    assert.equal(await checkReports({ ...check, labels }), true)
+    assert.equal(await checkReports({ ...check, labels, profile: aliceBuyer.address }), false, 'nor on another profile')
+    assert.equal(await checkReports({ ...check, labels: labels.slice(0, 5) }), false, 'nor for a reader whose list is other')
+    assert.equal(await checkReports({ ...check, labels, total: check.total + 1n }), false, 'nor with another total')
+    assert.equal(reportsCheck({ ...shown, slices: [] }, alice.address), null)
+    assert.equal(reportsCheck({ ...shown, slices: [{ ...shown.slices[0], labels: [1] }] }, alice.address), null)
+
+    for (const field of ['index', 'root', 'time', 'signature', 'total', 'slices']) assert.ok(!fits('profile', set(field, undefined)), field)
+    for (const field of ['labels', 'total', 'proof']) assert.ok(!fits('profile', setSlice(field, undefined)), `a slice's ${field}`)
+    assert.ok(!fits('profile', set('extra', 1)), 'a reports item carries nothing its proof check does not take')
+    assert.ok(!fits('profile', setSlice('extra', 1)), 'nor does a slice')
+    const bad: { [field: string]: unknown[] } = {
+      ...signedBad(shown),
+      total: [-1, 2 ** 53, 8.7, '3'],
+      slices: [[], shown.slices[0]],
+    }
+    for (const [field, values] of Object.entries(bad)) {
+      for (const value of values) assert.ok(!fits('profile', set(field, value)), `${field} ${JSON.stringify(value)}`)
+    }
+    const badSlice: { [field: string]: unknown[] } = {
+      labels: [[], ['a', 'b', 'c', 'd', 'e'], ['a', 'a'], [''], ['x'.repeat(129)], [1], 'a'],
+      total: [-1, 4 * (2 ** 32 - 1) + 1, 8.7, '3'],
+      proof: [shown.slices[0].proof.slice(1), shown.slices[0].proof + 'A', shown.slices[0].proof.replace(/^./, '/')],
+    }
+    for (const [field, values] of Object.entries(badSlice)) {
+      for (const value of values) assert.ok(!fits('profile', setSlice(field, value)), `a slice's ${field} ${JSON.stringify(value)}`)
+    }
+    const many = Array.from({ length: 50 }, () => shown.slices[0])
+    assert.ok(fits('profile', set('slices', many)), 'as many slices as a list takes: fifty, for two hundred labels')
   })
 
   test('the example’s verification holds for the profile’s address, as checkVerification takes it; each field keeps its shape', async () => {

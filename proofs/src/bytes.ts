@@ -10,9 +10,9 @@ export type SnarkjsProof = {
 }
 
 /**
- * The proof as a profile entry stores it (folders/README.md, Proofs), a verification or a
- * reputation proof: its three points whole, 256 bytes, eight 32-byte big-endian numbers in the order
- * Ethereum's and Solana's BN254 precompiles read, each G2 pair's imaginary part first.
+ * The proof as a profile entry stores it (folders/README.md, Proofs), any of the proofs it carries:
+ * its three points whole, 256 bytes, eight 32-byte big-endian numbers in the order Ethereum's and
+ * Solana's BN254 precompiles read, each G2 pair's imaginary part first.
  */
 export function proofBytes(proof: SnarkjsProof): Uint8Array {
   const { pi_a, pi_b, pi_c } = proof

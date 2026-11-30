@@ -27,7 +27,7 @@ directory. Its folder is every entry signed for it, one current entry per path:
 
 | Path | What it holds |
 |---|---|
-| `profile` | the profile entry: hosts, market and role, public encryption key, pay addresses, proofs, access keys |
+| `profile` | the profile entry: hosts, market and role or label, public encryption key, pay addresses, proofs, access keys |
 | `key/<id>` | a note for the person about one access key, at a random id (Access keys) |
 | any other | anything the writer chooses: a market's listings and reviews, an app's own entries |
 
@@ -70,9 +70,9 @@ point of the prime-order subgroup other than the identity.
 
 **Signed values.** An entry and a message are each signed as their own canonical text without
 `sig`, and an index's root as the canonical text of `{ root, time }`
-([proofs](../proofs/README.md#the-tree-an-index-publishes)). Each says what it is by its own fields,
-an entry by `profile` and `path`, a message by `from` and `to`, so no signature is ever two of them.
-Payments are the pay keys', on their chains.
+([proofs](../proofs/README.md#the-lists-an-index-publishes)). Each says what it is by its own
+fields, an entry by `profile` and `path`, a message by `from` and `to`, so no signature is ever two
+of them. Payments are the pay keys', on their chains.
 
 **Which entry counts.** A reader's view of a folder is a pure function of the entries it holds and
 its clock `now` (`viewFolder`):
@@ -96,7 +96,7 @@ The entry at `profile`, written by the main key only, shows the profile, and is 
 host reads. The JSON Schema in `schemas/` shapes it, and its fields are the standard's.
 
 ```
-{ "market"?: <text>, "role"?: <text>, "hosts": [<origin>, …],
+{ "market"?: <text>, "role"?: <text>, "label"?: <text>, "hosts": [<origin>, …],
   "openKey"?: <public encryption key>, "pay"?: { … }, "proofs"?: [ … ],
   "keys"?: [ { "key": <address>, "open"?: <public encryption key>, "can": [ … ],
                "until"?: <ms since 1970> }, … ],
@@ -104,6 +104,8 @@ host reads. The JSON Schema in `schemas/` shapes it, and its fields are the stan
 ```
 
 - **`market` and `role`** are both present for a market profile: the two halves of its label.
+- **`label`** is the label of a profile that is no market's, any text as keys/ takes it, and never
+  beside `market` and `role`; the main way is the markets repo's one-word label.
 - **`hosts`** is 1 to 8 distinct origins, `https://host[:port]`, lower case, no path (`http` only on
   loopback, for tests). Each holds the whole folder, and an app writes every entry to every one,
   the profile entry first. Moving is copying the folder to the new host: its profile entry, naming
@@ -353,16 +355,23 @@ The profile entry's `proofs` carries up to four proofs, each named by its `circu
 profile that carries it, so a copied proof fails, and ignores a circuit it does not know, so a newer
 kind never makes a profile invalid for an older app. An app shows a proof only when the person
 chooses to ([proofs](../proofs/README.md#limits) says what one can reveal). Folders checks no proof
-itself: `proofsOf`, `verificationCheck` and `reputationCheck` turn one into what its proof check
-takes.
+itself: `proofsOf`, `verificationCheck`, `reportsCheck` and `trustCheck` turn one into what its
+proof check takes.
 
 - **`verification`** ([proofs](../proofs/README.md#the-stamp-and-the-verification)) carries the
   verifier's key, as its address, its name, the label, and the proof's 256 bytes; proofs/'s
   `checkVerification` checks it. Each reader decides which verifiers it trusts.
-- **`reputation`** ([proofs](../proofs/README.md#the-reputation-proof)) carries the index's key, the
-  root and time the index signed, its signature, the score, and the proof's 256 bytes; proofs/'s
-  `checkReputation` checks it. Each reader decides which indexes it trusts and how old a time it
-  accepts.
+- **`reports`** ([proofs](../proofs/README.md#the-reports-proof)) is one item for a whole list of
+  labels: the index's key, the root and time the index signed, its signature, the total, and the
+  slices, each its labels, its total and its proof's 256 bytes. proofs/'s `checkReports` checks it
+  with the reader's own list of labels. The item holds as many slices as the list takes, so a longer
+  list never needs more items; what bounds it is the largest entry a host takes, about 460 bytes a
+  slice of four labels.
+- **`trust`** ([proofs](../proofs/README.md#the-trust-proof)) carries the index's key, the root and
+  time the index signed, its signature, the label it copies from, the three numbers, and the
+  proof's 256 bytes; proofs/'s `checkTrust` checks it.
+- Each reader decides which indexes it trusts, how old a time it accepts, and which labels it asks
+  for.
 - The 256 bytes are the proof's three points, not compressed, in the order Ethereum's and Solana's
   BN254 precompiles read them, since an entry's keys cannot spell snarkjs's `pi_a`; a reader gets
   snarkjs's form back as eight 32-byte numbers. Compressed would save 128 bytes and make every
@@ -524,7 +533,7 @@ locking.
 
 `test/` runs everything against a minimal in-memory host that chooses nothing of its own
 (`test/host.ts`), the host check included, recomputes the vectors in `test/vectors.json` with a
-second SHA-256 and a second EdDSA-Poseidon, and checks both proofs in
+second SHA-256 and a second EdDSA-Poseidon, and checks every proof in
 [schemas/examples/profile.json](schemas/examples/profile.json).
 
 ## Promises

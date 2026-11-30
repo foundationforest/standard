@@ -1,6 +1,6 @@
 // Compile each circuit and check it is the one its setup was made for.
 //
-//   npm run compile                          # all three; needs circom 2.2.3 on PATH, or its path in CIRCOM
+//   npm run compile                          # all four; needs circom 2.2.3 on PATH, or its path in CIRCOM
 //   node scripts/compile.ts verification     # one
 //
 // circom gives the same bytes every time for the same source, so the constraint system's and the
@@ -21,7 +21,8 @@ const CIRCOM_VERSION = '2.2.3'
 /** Each circuit, and the circuit libraries it includes: a package, and its directory of templates. */
 const CIRCUITS: Record<string, Array<[string, string]>> = {
   verification: [['circomlib', 'circuits']],
-  reputation: [['circomlib', 'circuits'], ['@zk-kit/binary-merkle-root.circom', 'src']],
+  reports: [['circomlib', 'circuits'], ['@zk-kit/binary-merkle-root.circom', 'src']],
+  trust: [['circomlib', 'circuits'], ['@zk-kit/binary-merkle-root.circom', 'src']],
   facts: [['circomlib', 'circuits'], ['@zk-kit/binary-merkle-root.circom', 'src']],
 }
 
