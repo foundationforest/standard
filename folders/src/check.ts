@@ -1,8 +1,9 @@
 // The host check: a test any host runs against its own address, to show it answers the host API
 // (README.md, Hosts). It writes to the host from two profiles of one seed, under the labels in
 // CHECK_LABELS, and an access key it makes, and checks each answer against the host API: taking an
-// entry in, access keys and ending one, reading, taking an inbox entry in, the inbox's list, and
-// taking a file in.
+// entry in, access keys and ending one, reading, taking an inbox entry in, the inbox's list, taking
+// a file in, and taking a locked file an inbox entry names: it leaves a message carrying one,
+// uploads it, fetches it, and opens it with the key the message carries.
 //
 // A refusal the host API lets a host make by its own choice is no failure: the first profile entry
 // of a folder it does not hold yet, an entry, an inbox entry or a file it does not take, a size it
@@ -13,11 +14,11 @@
 import { mainKey, newAccessKey, openingHalf, serviceKey } from '@foundationforest/keys'
 import { hex, utf8 } from './bytes.ts'
 import { canonical } from './canonical.ts'
-import { type Payment, READ_TIMEOUT_MS, type Result, getFile, readAll, readInbox, readPage, upload } from './client.ts'
+import { type Payment, READ_TIMEOUT_MS, type Result, getFile, readAll, readInbox, readPage } from './client.ts'
 import { type Body, MAX_FUTURE_MS, type SignedEntry, encodeEntry, entryId, signAs, signingInput, unsignedOf } from './entry.ts'
-import { fileOf } from './files.ts'
+import { LOCKED_FILE_TYPE, fileOf } from './files.ts'
 import { type InboxEntry, encodeInbox, inboxId } from './inbox.ts'
-import { inboxEntry, lock, lockCount } from './locked.ts'
+import { inboxEntry, lock, lockCount, lockFile, openFile, openInbox } from './locked.ts'
 import { lockKeysOf, normalizeOrigin } from './profile.ts'
 import { entry } from './write.ts'
 
@@ -28,7 +29,7 @@ export type HostCheck = { name: string; status: 'ok' | 'failed' | 'unchecked'; w
 export type CheckOptions = {
   /** A seed whose folders under CHECK_LABELS the host holds already; a new one each run when omitted. */
   seed?: Uint8Array
-  /** The media type of the file the check uploads: `image/png` when omitted. */
+  /** The media type of the file the check uploads, and of the locked file it sends: `image/png` when omitted. */
   type?: string
   /** The payment each write carries, for a host that charges (client.ts's Payment): none when omitted. */
   payment?: Payment
@@ -110,6 +111,19 @@ export async function checkHost(url: string, options: CheckOptions = {}): Promis
       expect(!r.ok && r.error === code, `${what}: answered ${r.ok ? 'ok' : r.error}, not ${code}`)
     }
   }
+  /** Bytes put to the host as a file, by their hash: `ok`, the host's message, or its status and error. A refusal by its own choice stops the check, unchecked. */
+  const put = async (sha256: string, type: string, body: Uint8Array) => {
+    const res = await fetch(`${host}/v1/files/${sha256}`, { method: 'PUT', headers: await headers(type, body), body: new Uint8Array(body) })
+    if (res.status === 413) throw new Unchecked('the host refused a file for its size, by its own choice')
+    const answer = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; message?: string }
+    if (!answer.ok && OWN_CHOICE.includes(answer.error ?? '')) throw new Unchecked(`the host refused a file by its own choice: ${answer.error}`)
+    return answer.ok ? (answer.message ?? 'ok') : `${res.status} ${answer.error}`
+  }
+  /** A file read as a reader reads it (getFile): a redirect to the bytes is an answer, as long as fetchFile could follow it. */
+  const fetched = async (sha256: string) => {
+    const res = await getFile(`${host}/v1/files/${sha256}`, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) })
+    return { status: res.status, type: res.headers.get('content-type'), bytes: new Uint8Array(await res.arrayBuffer()) }
+  }
   const takeEntry = (e: SignedEntry, what: string) => take('/v1/entries', encodeEntry(e), what)
   const takeInbox = (e: InboxEntry, what: string) => take('/v1/inbox', encodeInbox(e), what)
   const idOf = (e: SignedEntry) => entryId(unsignedOf(e))
@@ -150,6 +164,7 @@ export async function checkHost(url: string, options: CheckOptions = {}): Promis
       [canonical({ ...good, body: 'text' }), 'body', 'an entry whose body is text'],
       [canonical({ ...profile, body: { ...profile.body, hosts: [] } }), 'profile', 'a profile entry naming no host'],
       [canonical({ ...good, body: { files: [{ sha256: 'x', type, size: 1 }] } }), 'files', 'an entry naming a file by no hash'],
+      [canonical({ ...good, body: { private: 'x', files: [{ sha256: '0'.repeat(64), type: 'image/png', size: 1 }] } }), 'files', 'a locked entry naming a file that is not locked'],
       [canonical({ ...good, body: { check: 'forged' } }), 'signature', 'an entry changed after it was signed'],
       [encodeEntry(entry(a!, 'check/two', { check: 'two' }, Date.now() + MAX_FUTURE_MS + MINUTE)), 'future', 'an entry dated eleven minutes ahead'],
     ])
@@ -226,7 +241,7 @@ export async function checkHost(url: string, options: CheckOptions = {}): Promis
 
   const fromB = (text: string, at = time()) => inboxEntry(b!, a!.address, { text }, at, aProfile(), host)
 
-  await run('takes an inbox entry for a folder whose profile entry has openKey, and refuses each check in the plug’s order', async () => {
+  await run('takes an inbox entry for a folder whose profile entry has openKey, and refuses each check in the host API’s order', async () => {
     needsFolders()
     const one = await fromB('one')
     await refuses('/v1/inbox', [
@@ -235,6 +250,7 @@ export async function checkHost(url: string, options: CheckOptions = {}): Promis
       [canonical({ ...one, v: 2 }), 'version', 'an inbox entry of v 2'],
       [canonical({ ...one, to: 'x' }), 'key', 'an inbox entry to no address'],
       [canonical({ ...one, private: one.private + '!' }), 'shape', 'an inbox entry whose envelope is not base64url'],
+      [canonical({ ...one, files: [{ sha256: '0'.repeat(64), type: 'image/png', size: 1 }] }), 'files', 'an inbox entry naming a file that is not locked'],
     ])
     await takeInbox(one, 'an inbox entry')
     await refuses('/v1/inbox', [[encodeInbox(one), 'duplicate', 'the same inbox entry again']])
@@ -286,18 +302,7 @@ export async function checkHost(url: string, options: CheckOptions = {}): Promis
     needsFolders()
     const bytes = crypto.getRandomValues(new Uint8Array(64))
     const name = fileOf(bytes, type)
-    const said = async (body: Uint8Array, change: { type?: string; sha256?: string } = {}) => {
-      const res = await fetch(`${host}/v1/files/${change.sha256 ?? name.sha256}`, { method: 'PUT', headers: await headers(change.type ?? type, body), body: new Uint8Array(body) })
-      if (res.status === 413) throw new Unchecked('the host refused a file for its size, by its own choice')
-      const answer = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; message?: string }
-      if (!answer.ok && OWN_CHOICE.includes(answer.error ?? '')) throw new Unchecked(`the host refused a file by its own choice: ${answer.error}`)
-      return answer.ok ? (answer.message ?? 'ok') : `${res.status} ${answer.error}`
-    }
-    // Read as a reader reads it (getFile): a redirect to the bytes is an answer, as long as fetchFile could follow it.
-    const fetched = async (sha256: string) => {
-      const res = await getFile(`${host}/v1/files/${sha256}`, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) })
-      return { status: res.status, type: res.headers.get('content-type'), bytes: new Uint8Array(await res.arrayBuffer()) }
-    }
+    const said = (body: Uint8Array, change: { type?: string } = {}) => put(name.sha256, change.type ?? type, body)
     expect((await fetched(name.sha256)).status === 404, 'bytes it does not hold were not 404')
     expect((await said(bytes)) === '400 unnamed', 'bytes no current entry names were not refused 400 unnamed')
     await takeEntry(entry(a!, 'check/photo', { files: [name] }, time()), 'an entry naming a file')
@@ -311,6 +316,29 @@ export async function checkHost(url: string, options: CheckOptions = {}): Promis
     ] as const) expect(answer === want, `${what}: answered ${answer}, not ${want}`)
     const got = await fetched(name.sha256)
     expect(got.status === 200 && got.type === type && hex.encode(got.bytes) === hex.encode(bytes), 'the bytes were not served back, with their type')
+  })
+
+  await run('takes a locked file’s bytes while an inbox entry names them, and serves them back for whoever opens the message to open', async () => {
+    needsFolders()
+    const plain = crypto.getRandomValues(new Uint8Array(64))
+    const locked = await lockFile(plain, type)
+    const left = await inboxEntry(b!, a!.address, { text: 'a file' }, time(), aProfile(), host, [locked.file])
+    await takeInbox(left, 'an inbox entry naming a locked file')
+    const answer = await put(locked.file.sha256, LOCKED_FILE_TYPE, locked.bytes)
+    expect(answer === 'ok', `the locked file an inbox entry names: answered ${answer}, not ok`)
+    // The recipient's app: the inbox entry as the host lists it, the message in it, then the file.
+    let served: InboxEntry | undefined
+    for (let cursor = 0, pages = 0; !served; pages++) {
+      const page = await readInbox(host, a!.address, { after: cursor })
+      expect(page.entries.length > 0 && pages < 1000, 'the inbox list did not serve the inbox entry left')
+      served = page.entries.find((e) => e.id === inboxId(left))?.entry
+      cursor = page.cursor
+    }
+    const { message } = await openInbox(served, aOpening.identity)
+    const got = await fetched(locked.file.sha256)
+    expect(got.status === 200 && got.type === LOCKED_FILE_TYPE && hex.encode(got.bytes) === hex.encode(locked.bytes), `the locked file was not served back as ${LOCKED_FILE_TYPE}`)
+    const opened = await openFile(got.bytes, message.files![0]!.key)
+    expect(hex.encode(opened) === hex.encode(plain) && message.files![0]!.type === type, 'the locked file did not open to the bytes locked, of the type the message gives')
   })
 
   return results

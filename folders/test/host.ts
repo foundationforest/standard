@@ -1,10 +1,10 @@
 // A minimal host, for folders' own tests only and never exported: the host API (README.md, Hosts)
 // and nothing more. It holds what it takes in memory and chooses nothing of its own: it takes any
-// size and any number of lines, refuses nothing by its own choice, keeps every entry, inbox entry
-// and file it took, and answers a page whole unless a test sets `page`. Each write is given its
-// request's `forest-payment` header, which this host ignores: a test that charges reads it. The
-// host check runs against it (check.test.ts). A host someone runs, with its storage and its
-// choices, is a product, and lives outside the standard.
+// size, any number of lines and any file type, refuses nothing by its own choice, keeps every
+// entry, inbox entry and file it took, and answers a page whole unless a test sets `page`. Each
+// write is given its request's `forest-payment` header, which this host ignores: a test that
+// charges reads it. The host check runs against it (check.test.ts). A host someone runs, with its
+// storage and its choices, is a product, and lives outside the standard.
 
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -126,15 +126,14 @@ export class TestHost {
   // ------------------------------------------------------------------------------------------
   // Files: Taking a file in.
 
-  /** Whether a current entry in a folder this host holds names this file. */
+  /** Whether a current entry in a folder this host holds, or an inbox entry it keeps, names this file. */
   private named(sha256: string, type?: string, size?: number): boolean {
+    const names = (body: Parameters<typeof filesOf>[0]) => filesOf(body).some((f) => f.sha256 === sha256 && (type === undefined || (f.type === type && f.size === size)))
     const now = this.now()
     for (const profile of new Set(this.entries.map((r) => r.profile))) {
-      for (const c of liveContent(this.view(profile, now)).values()) {
-        if (filesOf(c.entry.body).some((f) => f.sha256 === sha256 && (type === undefined || (f.type === type && f.size === size)))) return true
-      }
+      for (const c of liveContent(this.view(profile, now)).values()) if (names(c.entry.body)) return true
     }
-    return false
+    return this.inbox.some((r) => names(JSON.parse(r.text)))
   }
 
   async upload(name: string, type: string, bytes: Uint8Array, payment?: string): Promise<Answer> {

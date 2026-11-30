@@ -54,7 +54,7 @@ describe('the host check', () => {
       const seed = crypto.getRandomValues(new Uint8Array(32))
       for (let run = 0; run < 2; run++) {
         const results = await checkHost(h.url, { seed })
-        assert.equal(results.length, 9)
+        assert.equal(results.length, 10)
         assert.ok(results.every((r) => r.status === 'ok'), statuses(results).join('\n'))
       }
       assert.deepEqual(failed(await checkHost(h.url.replace('http', 'ftp'))), ['the host is an origin'])
@@ -150,7 +150,7 @@ describe('the host check', () => {
     }
   })
 
-  test('a host that answers a file read with a redirect passes, while a reader can follow it; a redirect to http off loopback fails the file check', async () => {
+  test('a host that answers a file read with a redirect passes, while a reader can follow it; a redirect to http off loopback fails both file checks', async () => {
     const h = await startHost()
     // A front for the host: a file read is a redirect to `to`, and every other request passes to the host as it came.
     let to = h.url
@@ -171,7 +171,7 @@ describe('the host check', () => {
       const results = await checkHost(url)
       assert.ok(results.every((r) => r.status === 'ok'), statuses(results).join('\n'))
       to = 'http://example.com'
-      assert.deepEqual(failed(await checkHost(url)), ['takes a file’s bytes only while a current entry names them, serves them with their type, and refuses bytes that do not match'])
+      assert.deepEqual(failed(await checkHost(url)), ['takes a file’s bytes only while a current entry names them, serves them with their type, and refuses bytes that do not match', 'takes a locked file’s bytes while an inbox entry names them, and serves them back for whoever opens the message to open'])
     } finally {
       front.closeAllConnections()
       await new Promise((resolve) => front.close(resolve))
@@ -223,7 +223,7 @@ describe('the host check', () => {
     ['takes an inbox entry for a folder with no openKey', (h) => {
       const leave = h.leave.bind(h)
       h.leave = async (lines) => (await leave(lines)).map((r) => (r.error === 'no_inbox' ? { i: r.i, id: r.id, ok: true } : r))
-    }, 'takes an inbox entry for a folder whose profile entry has openKey, and refuses each check in the plug’s order'],
+    }, 'takes an inbox entry for a folder whose profile entry has openKey, and refuses each check in the host API’s order'],
     ['lists an inbox out of the order it arrived', (h) => {
       const readInbox = h.readInbox.bind(h)
       h.readInbox = (to, after) => {
@@ -238,6 +238,14 @@ describe('the host check', () => {
         return out.error === 'unnamed' ? { ok: true } : out
       }
     }, 'takes a file’s bytes only while a current entry names them, serves them with their type, and refuses bytes that do not match'],
+    ['takes no bytes an inbox entry names', (h) => {
+      const upload = h.upload.bind(h)
+      h.upload = async (name, type, bytes) => (type === 'application/octet-stream' ? { ok: false, error: 'unnamed', message: 'no current entry here names these bytes' } : upload(name, type, bytes))
+    }, 'takes a locked file’s bytes while an inbox entry names them, and serves them back for whoever opens the message to open'],
+    ['takes an inbox entry naming a file that is not locked', (h) => {
+      const leave = h.leave.bind(h)
+      h.leave = async (lines) => (await leave(lines)).map((r) => (r.error === 'files' ? { i: r.i, id: r.id, ok: true } : r))
+    }, 'takes an inbox entry for a folder whose profile entry has openKey, and refuses each check in the host API’s order'],
   ]
   for (const [what, breakIt, checks] of broken) {
     test(`a host that ${what} fails the check for it`, async () => {

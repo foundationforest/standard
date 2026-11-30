@@ -12,12 +12,15 @@ import { poseidon5 } from 'poseidon-lite/poseidon5'
 import { BN254_R, SUBGROUP_ORDER, bytesMessage, checkWithPublicKey, packSignature, unpackSignature } from '@foundationforest/keys'
 import { b64u, base58, concat, hex, utf8 } from '../src/bytes.ts'
 import { canonical } from '../src/canonical.ts'
-import { readAll, readFolder, write } from '../src/client.ts'
+import { leave, readAll, readFolder, readInbox, upload, write } from '../src/client.ts'
 import { checkEntry, checkSignature, encodeEntry, signAs, signingInput, unsignedOf } from '../src/entry.ts'
+import { LOCKED_FILE_TYPE, filesOf } from '../src/files.ts'
 import { checkMessage, checkMessageShape, messageSigningInput, signMessage } from '../src/inbox.ts'
+import { lock, lockFile, openLocked } from '../src/locked.ts'
+import { inboxLockKeysOf } from '../src/profile.ts'
 import { viewFolder } from '../src/view.ts'
 import { entry } from '../src/write.ts'
-import { MINUTE, SEED, T0, access, aliceBuyerOpening, aliceOpening, alice, aliceBuyer, asAccess, bob, listed, listingBody, profileBody, stranger } from './fixtures.ts'
+import { MINUTE, SEED, T0, access, aliceBuyerOpening, aliceOpening, alice, aliceBuyer, asAccess, bob, bobOpening, listed, listingBody, profileBody, stranger } from './fixtures.ts'
 import { startHost } from './helpers.ts'
 import type { TestHost } from './host.ts'
 
@@ -192,6 +195,32 @@ describe('linking two profiles of one person', () => {
       await write([host.url], [entry(alice, 'listing/x', listingBody('1'), T0 + 1), entry(aliceBuyer, 'listing/y', listingBody('1'), T0 + 1)])
       const profiles = (await readAll(host.url)).entries.map((c) => c.entry.profile)
       assert.deepEqual(profiles.slice(-2), [alice.address, aliceBuyer.address], 'adjacent, same millisecond: an observer can guess they are one person')
+    } finally {
+      await host.close()
+    }
+  })
+})
+
+describe('linking a sender to the inbox it wrote to', () => {
+  test('FINDING: a sender’s locked copy of a message, naming the same locked file, is stored once and opens, and links the sender’s folder to the inbox entry for anyone; a file locked again links nothing', async () => {
+    const host = await startHost({ now: () => T0 })
+    try {
+      const alices = profileBody('maths', { hosts: [host.url] })
+      await write([host.url], [entry(alice, 'profile', alices, T0), entry(bob, 'profile', { market: 'tutoring', role: 'buyer', hosts: [host.url], openKey: bobOpening.openKey }, T0)])
+      const photo = Uint8Array.from({ length: 2000 }, (_, i) => (i * 3) & 255)
+      const locked = await lockFile(photo, 'image/jpeg')
+      const message = signMessage(bob, alice.address, { text: 'This one?' }, T0, host.url, [locked.file])
+      await leave([host.url], [{ v: 1, to: alice.address, ...(await lock(message, inboxLockKeysOf(alices))) }])
+      // Bob keeps what he sent: the signed message itself, locked to his own key, its files whole.
+      await write([host.url], [entry(bob, 'sent/1', await lock(message, [bobOpening.openKey]), T0)])
+      assert.deepEqual((await upload([host.url], locked.bytes, LOCKED_FILE_TYPE)).map((o) => o.ok), [true], 'one upload, for both')
+      assert.deepEqual(await openLocked(host.view(bob.address).current.get('sent/1')!.entry.body!, bobOpening.identity), message)
+
+      // Anyone lists Alice's inbox and reads Bob's folder, and compares the hashes outside.
+      const inbox = (await readInbox(host.url, alice.address)).entries.flatMap((c) => filesOf(c.entry).map((f) => f.sha256))
+      const folder = [...(await readFolder([host.url], bob.address, T0)).current.values()].flatMap((c) => filesOf(c.entry.body).map((f) => f.sha256))
+      assert.deepEqual(inbox.filter((h) => folder.includes(h)), [locked.file.sha256], 'Bob wrote to Alice, for anyone to see')
+      assert.notEqual((await lockFile(photo, 'image/jpeg')).file.sha256, locked.file.sha256, 'locked again for his copy, the same photo shares nothing')
     } finally {
       await host.close()
     }

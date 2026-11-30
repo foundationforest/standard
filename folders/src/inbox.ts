@@ -1,19 +1,21 @@
 // The inbox: entries anyone leaves in a folder whose profile entry has openKey. An inbox entry is
-// not signed outside, and names only the folder it is to:
+// not signed outside, and names only the folder it is to, and the locked files it carries:
 //
-//   { v: 1, to, private }
+//   { v: 1, to, private, files? }
 //
-// Its id is lowercase hex of SHA-256 of its canonical text. Each host keeps it for its keep days.
-// Locked inside it, to openKey and to every key the profile entry lists with read-inbox, is one
-// message:
+// Its id is lowercase hex of SHA-256 of its canonical text. Each host keeps it for its keep days,
+// and the files it names while it keeps it, then for those days. Locked inside it, to openKey and
+// to every key the profile entry lists with read-inbox, is one message:
 //
-//   { from, to, key?, host?, time, body, sig }
+//   { from, to, key?, host?, time, body, files?, sig }
 //
 // signed by from's main key, or by `key`, an access key from's profile entry lists with message,
-// over JCS(the message without sig): `to`, the folder it is left in, is among its signed fields, so a
-// message cannot be moved to another inbox as its sender's. `host`, one of from's hosts, tells the
-// recipient's app where the sender's folder is. The recipient's app checks the signature and the
-// sender's profile entry, and decides what to show.
+// over JCS(the message without sig): `to`, the folder it is left in, is among its signed fields, so
+// a message cannot be moved to another inbox as its sender's. `host`, one of from's hosts, tells
+// the recipient's app where the sender's folder is. `files`, beside the body, gives each locked
+// file the inbox entry names its real type and the key that opens it (files.ts), under the
+// signature. The recipient's app checks the signature and the sender's profile entry, and decides
+// what to show.
 //
 // Nothing here locks or opens a message: that needs age, and is inboxEntry() and openInbox() in
 // locked.ts.
@@ -23,6 +25,7 @@ import { b64u, hex, utf8 } from './bytes.ts'
 import { type Json, canonical, checkValue, parseCanonical } from './canonical.ts'
 import { type Body, checkSignature, signAs } from './entry.ts'
 import { fail } from './fail.ts'
+import { type FileName, type LockedFile, checkFiles, checkLockedFiles } from './files.ts'
 import { publicKeyFromAddress } from './keys.ts'
 import { canDo, normalizeOrigin } from './profile.ts'
 import { type Writer, writerOf } from './write.ts'
@@ -33,6 +36,8 @@ export type InboxEntry = {
   to: string
   /** The message, in an age file, base64url, that only the keys it was locked to open. */
   private: string
+  /** The locked files the message carries, as outside: each its hash and size, of type application/octet-stream. */
+  files?: FileName[]
 }
 /** An inbox entry whose shape checked, with its id. */
 export type CheckedInbox = { entry: InboxEntry; id: string }
@@ -49,6 +54,8 @@ export type UnsignedMessage = {
   time: number
   /** What the message says: the two apps' to agree; the main way, for a plain message, is { text }. */
   body: Body
+  /** The locked files it carries, each with its real type and its key: the inbox entry names them outside. */
+  files?: LockedFile[]
 }
 export type SignedMessage = UnsignedMessage & { sig: string }
 
@@ -83,10 +90,11 @@ const parse = (text: string): Json => {
 /** Everything about an inbox entry. Throws FolderError. */
 export function checkInboxShape(value: unknown): asserts value is InboxEntry {
   if (!isObject(value)) fail('shape', 'an inbox entry is an object')
-  only(value, ['v', 'to', 'private'], 'inbox entry')
+  only(value, ['v', 'to', 'private', 'files'], 'inbox entry')
   if (value.v !== 1) fail('version', 'v must be 1')
   if (!publicKeyFromAddress(value.to)) fail('key', 'to is not a usable address')
   if (typeof value.private !== 'string' || !B64U.test(value.private)) fail('shape', 'private is an age file, base64url')
+  if ('files' in value) checkFiles(value.files, true)
 }
 
 /** An inbox entry's id: lowercase hex of SHA-256 of its canonical text. */
@@ -112,7 +120,7 @@ export function decodeInbox(text: string): CheckedInbox {
 /** Everything about a message but its signature. Throws FolderError. */
 export function checkMessageShape(value: unknown, signed = true): asserts value is SignedMessage {
   if (!isObject(value)) fail('shape', 'a message is an object')
-  only(value, ['from', 'to', 'key', 'host', 'time', 'body', 'sig'], 'message')
+  only(value, ['from', 'to', 'key', 'host', 'time', 'body', 'files', 'sig'], 'message')
   if (!publicKeyFromAddress(value.from)) fail('key', 'from is not a usable address')
   if (!publicKeyFromAddress(value.to)) fail('key', 'to is not a usable address')
   accessKey(value, value.from)
@@ -124,6 +132,7 @@ export function checkMessageShape(value: unknown, signed = true): asserts value 
   } catch (err) {
     fail('body', (err as Error).message)
   }
+  if ('files' in value) checkLockedFiles(value.files)
   sig(value, signed, 'message')
 }
 
@@ -132,10 +141,13 @@ export function messageSigningInput(unsigned: UnsignedMessage): Uint8Array {
   return utf8(canonical(unsigned))
 }
 
-/** A message to `to`, signed by the writer: the sender's main key, or an access key its profile entry lists with message. */
-export function signMessage(writer: Writer, to: string, body: Body, time: number, host?: string): SignedMessage {
+/**
+ * A message to `to`, signed by the writer: the sender's main key, or an access key its profile
+ * entry lists with message. `files`, the locked files it carries (lockFile), sits beside the body.
+ */
+export function signMessage(writer: Writer, to: string, body: Body, time: number, host?: string, files?: LockedFile[]): SignedMessage {
   const { profile, key, access } = writerOf(writer)
-  const unsigned: UnsignedMessage = { from: profile, to, ...(access && { key: key.address }), ...(host !== undefined && { host }), time, body }
+  const unsigned: UnsignedMessage = { from: profile, to, ...(access && { key: key.address }), ...(host !== undefined && { host }), time, body, ...(files !== undefined && { files }) }
   checkMessageShape(unsigned, false)
   return { ...unsigned, sig: signAs(key, key.address, messageSigningInput(unsigned)) }
 }
