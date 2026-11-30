@@ -4,28 +4,33 @@ Part of [Forest's standard](../README.md).
 
 ## What it is
 
-Three zero-knowledge proofs a person's device makes from the seed and anyone checks. A
-zero-knowledge proof shows that something is true of a secret without showing the secret. **The
-verification** shows that a verifier signed a stamp to the seed behind a profile; **the reputation
-proof** shows, on one of the person's profiles, the plain average of the scores of one to eight of
-their profiles in an index's tree, naming none; **the facts proof** shows facts the person chooses
-from a stamp, to one reader, from one of their profiles. Each is one statement with its own circuit
-and its own setup, in `verification/`, `reputation/` and `facts/`. All three are one package,
-`@foundationforest/proofs`, since they share their pieces: `src/` is the one client, which talks to
-no network.
+Four zero-knowledge proofs a person's device makes from the seed and anyone checks. A
+zero-knowledge proof shows that something is true of a secret without showing the secret. Each is
+one statement with its own circuit and its own setup, in `verification/`, `reports/`, `trust/` and
+`facts/`. All four are one package, `@foundationforest/proofs`, since they share their pieces:
+`src/` is the one client, which talks to no network.
 
 ## How it works
 
+| Proof | What it says | Who makes it | Where it is shown |
+|---|---|---|---|
+| The verification | A verifier signed a stamp for the seed behind this profile | The person's device, from the seed and a stamp | In the profile's own profile entry |
+| The reports proof | For every label on this list, the reports on my profile under it are counted, and they add up to this | The person's device, from the seed and an index's reports list | In the profile entry of a profile of the same seed; the main way is the person's one profile outside any market |
+| The trust proof | My profile under this label is in this index's trust list with these numbers | The person's device, from the seed and an index's trust list | In the profile entry of another profile of the same seed |
+| The facts proof | These facts are in a stamp a verifier signed for my seed, and I made this for you at this time | The person's device, from the seed and a stamp with its list of facts | To the one reader it is made for; the main way is in a message |
+
+Each needs the seed, so only the person's own device makes one.
+
 - The device makes a proof from the seed's number ([keys](../keys/README.md#the-recipe)), so the
-  seed never leaves it. Inside every proof, the profile's key is worked out from the seed as keys/
-  derives it, so a proof holds only for a profile of the seed behind it, and a second key for the
+  seed never leaves it. Inside every proof, each profile's key is worked out from the seed as keys/
+  derives it, so a proof holds only for profiles of the seed behind it, and a second key for the
   same label has no proof.
-- No chain is touched: a profile shows its verifications and reputation proofs in its profile entry
-  ([folders](../folders/README.md#proofs)), and whoever reads them checks them. The entry takes any
-  circuit's proofs, and a reader skips one it does not know: these two are ours, and anyone can add
-  one. A facts proof goes to the one reader it is made for; the main way is in a message
+- No chain is touched: a profile shows its verifications, its reports proofs and its trust proofs in
+  its profile entry ([folders](../folders/README.md#proofs)), and whoever reads them checks them.
+  The entry takes any circuit's proofs, and a reader skips one it does not know: these three are
+  ours, and anyone can add one. A facts proof goes to the one reader it is made for
   ([folders](../folders/README.md#the-inbox)).
-- All three are built with circom 2.2.3, the circuit language; Groth16, a kind of proof that is
+- All four are built with circom 2.2.3, the circuit language; Groth16, a kind of proof that is
   small and quick to check, on BN254; and the Poseidon and Merkle pieces of Semaphore, a
   zero-knowledge identity library.
 - A circuit never changes after its setup. A new version is a new circuit under a new name, with a
@@ -105,50 +110,98 @@ hash itself from the label and the name, so a proof counts for one label at one 
 `proveVerification` refuses a stamp for another seed or verifier name, or one its verifier did not
 sign. `checkVerification` takes the verifier's key and the profile each as an address or a point.
 
-### The tree an index publishes
 
-An index reads profiles' entries, scores them as it chooses, and publishes its scores as a tree.
-Any index may publish one; a proof names the root it used, and means only what that index says
-that root holds.
+### The lists an index publishes
 
-- **A leaf** is `Poseidon(x, y, score)`: `x`, `y` the profile's key, the point its address names,
-  and `score` a whole number below 2^32, meaning what the index says. One leaf per key.
-- **The tree** is Semaphore's lean incremental Merkle tree over Poseidon of pairs, the leaves in the
-  index's order, at depth 20: at most 1,048,576 leaves (`buildTree`, which refuses an empty tree,
-  more leaves, a number out of range, or two leaves for one key).
-- **The index signs the root with a time,** by its service key, over the canonical JSON of
+An index reads profiles' entries, works out what it chooses, and publishes lists. Any index may
+publish them; a proof names the root it used, and means only what that index says its list holds.
+
+- **A key's number** is the lowest 252 bits of `Poseidon(x, y)`, its point's two coordinates
+  (`keyNumber`). No other point has it but by breaking Poseidon, so a leaf answers only for the key
+  it holds; and a number this wide is one circomlib's `LessThan` compares as it is.
+- **A list** holds profiles sorted by their keys' numbers, each with the same count of whole
+  numbers below 2^32, meaning what the index says. Each leaf is `Poseidon(number, next number, its
+  numbers…)`. The first leaf, number 0 with every number 0, stands below every key, and the last
+  leaf's next is 2^252, above every key. So exactly one leaf answers for any key: its own, when the
+  key is in the list, or else the one below it whose next is above, which shows it is not.
+- **The tree** is Semaphore's lean incremental Merkle tree over Poseidon of pairs, at depth 20:
+  at most 1,048,575 profiles (`buildList`, which sorts the leaves itself, and refuses a number out
+  of range, two leaves for one key number, or more).
+- **Two lists, one shape.** The reports list holds one number a profile, its reports; the trust
+  list three. They are two so that a trust proof copies the trust list's numbers and never a count
+  of reports, and so each can change on its own: an index works out its trust list from reports
+  proofs made on its reports list. A reports leaf hashes three inputs and a trust leaf five, so
+  neither root holds the other's leaves.
+- **The index signs each root with a time,** by its service key, over the canonical JSON of
   `{ "root", "time" }`, the root in decimal text and the time in whole milliseconds since 1970
   (`signedBytes`). Its fields say what it is, so the signature is never an entry's or a message's.
-- **How it publishes** every leaf's key and score, in order, with the root, the time and the
-  signature, is its own.
+- **How it publishes** every profile's key and numbers, with each root, time and signature, is its
+  own. The app builds the list from all of it, so the index learns nothing of which profiles are
+  the person's.
 
-### The reputation proof
+### The reports proof
 
-[`reputation/reputation.circom`](reputation/reputation.circom), `Reputation(8, 20)`: eight slots,
-each a profile's leaf and its path to the root. The person fills the ones they want: a proof says
-"these profiles of mine", never "all of them", so a low-scored one can be left out. Eight slots
-and depth 20 are this circuit's; others are a new circuit and a new setup.
+Nothing links a person's profiles, so a reports total that counted the profiles the person picked
+could leave out the reported one. The reports proof walks labels instead: for every label on a list
+the reader names, the profile the seed gives under it is counted, whichever it is, and one that the
+index's list does not hold counts 0. Which labels the list holds is the reader's; the standard
+names none.
+
+[`reports/reports.circom`](reports/reports.circom), `Reports(4, 20)`: four slots, each a label. It
+proves, showing neither the seed nor any profile: *for each of these labels, the reports the index's
+list holds on my profile under it are counted, and they add up to this total; and the profile this
+is shown on is mine.*
 
 | | Signals |
 |---|---|
-| Private | `seed`; for each slot, `used`, its label's scope, its score, and its path's length, position and siblings; `profileScope`, the scope of the profile the proof is shown on |
-| Public, in this order | `score`, the output; `root`; `profileX`, `profileY`, the key of the profile it is shown on |
+| Private | `seed`; for each slot, its label's scope, the leaf that answers for its key (its number, next and reports), and its path's length, position and siblings; `profileScope`, the scope of the profile the proof is shown on |
+| Public, in this order | `total`, the output; `labels`; `root`; `profileX`, `profileY`, the key of the profile it is shown on |
 
 1. Each slot's key is the lowest 250 bits of `Poseidon(seed, its scope)`, split by
-   `Num2Bits_strict`, times `Base8`.
-2. Each used slot's leaf, `Poseidon(x, y, score)`, is in the tree with that root, and the root is
-   never 0.
-3. A blank slot's score is 0, and every score is below 2^32.
-4. No two used slots share a scope, so a profile counts once.
-5. The output is `floor(sum of the used slots' scores / slots used)`, with at least one used.
+   `Num2Bits_strict`, times `Base8`, and its number the lowest 252 bits of `Poseidon(x, y)`, split
+   the same way, so a key has one number.
+2. Each slot's leaf is in the tree with that root, and the root is never 0.
+3. The leaf's number is at or below the key's, and its next above (circomlib's `LessEqThan` and
+   `LessThan`, 252 bits wide).
+4. A slot counts the leaf's reports when its number is the key's, and 0 when it is below. A slot
+   whose scope is 0 is blank: it is looked up like any other, and counts 0.
+5. `labels` is `Poseidon` of the four scopes, and `total` the slots' counts added up.
 6. The key from `profileScope`, made the same way, must be `(profileX, profileY)`.
 
-Every key is worked out from the one seed, so the proof counts only the person's own profiles and
-holds only on a profile of theirs: it cannot be lent to someone else, nor copied to another
-profile. Which leaves, and how many, stays hidden; a path's position is one number, which zk-kit's
-`binary-merkle-root` 2.0.0 splits into bits itself. `checkReputation` also checks the index's
-signature over the root and the time; which indexes to trust, and how old a time to accept, is the
-reader's.
+- **Slices.** A list longer than four labels takes one proof for each four, in its order, the last
+  filled with blanks, all under one root and shown on one profile (`proveReports`). A longer list
+  takes more proofs, never a new circuit.
+- **A reader** works out each proof's `labels` from the labels themselves, so it knows which were
+  walked. `checkReports` takes the reader's own list, and checks the index's signature over the
+  root and the time, that the slices walk every label on the list once and no other, that each
+  holds for its labels and its total, and that their totals add up to the one shown. Which indexes
+  to trust, and how old a time to accept, is the reader's.
+- Every key is worked out from the one seed, so the proofs count only the person's own profiles,
+  and hold only on a profile of theirs. A list built right has one leaf for each key, so no slot
+  can pick another.
+
+### The trust proof
+
+[`trust/trust.circom`](trust/trust.circom), `Trust(3, 20)`. It proves, showing neither the seed nor
+the profile it copies from: *my profile under this label is in this index's trust list with these
+three numbers, and the profile this is shown on is another of mine.* The label is public, so a
+reader knows which label the numbers come from; the profile under it is not.
+
+| | Signals |
+|---|---|
+| Private | `seed`; the leaf's next, and its path's length, position and siblings; `profileScope`, the scope of the profile the proof is shown on |
+| Public, in this order | the three numbers; `scope`, the label's; `root`; `profileX`, `profileY`, the key of the profile it is shown on |
+
+1. The key under `scope` and its number, as in the reports proof.
+2. The leaf `Poseidon(number, next, the three numbers)` is in the tree with that root, and the root
+   is never 0.
+3. `scope` is not `profileScope`: two labels, two profiles.
+4. The key from `profileScope` must be `(profileX, profileY)`.
+
+- It copies one profile's numbers, never an average, as the index wrote them: rounding is never the
+  circuit's. What they mean is what the index says.
+- `checkTrust` checks the index's signature over the root and the time, that each number is below
+  2^32, and the proof for the label the reader names. Which label to ask for is the reader's.
 
 ### The facts proof
 
@@ -194,21 +247,23 @@ new circuit and a new setup.
 - The standard reads no fact's meaning: comparing a face with a photo, or reading a date as an age,
   is an app's.
 
+
 ### The setups
 
 A Groth16 proof needs a setup, made once for its circuit: whoever knows all of its secret randomness
 could make a false proof, so a setup is best made in public by many people, where one honest one is
-enough.
-Each circuit has its own, in its `setup/`.
+enough. Each circuit has its own, in its `setup/`.
 
 - **Phase 1** is public: PSE's Perpetual Powers of Tau, `ppot_0080_16.ptau`, pinned by SHA-256, the
-  same file for all three.
-- **Phase 2** is one contribution, made once by the circuit's `setup/setup.sh` (Limits).
+  same file for all four.
+- **Phase 2** is one contribution, made once by one party with the circuit's `setup/setup.sh`.
+  One-party setups are what there is today; a public setup ceremony is planned once the circuits
+  stop changing and more people use them.
 - **Committed:** the proving key, the witness generator (the program that works out a proof's
   private numbers), the verification key, and `setup.json`
-  ([verification](verification/setup/setup.json), [reputation](reputation/setup/setup.json),
-  [facts](facts/setup/setup.json)), which records the toolchain, phase 1, the contribution's hash,
-  and every file's size and SHA-256.
+  ([verification](verification/setup/setup.json), [reports](reports/setup/setup.json),
+  [trust](trust/setup/setup.json), [facts](facts/setup/setup.json)), which records the toolchain,
+  phase 1, the contribution's hash, and every file's size and SHA-256.
 - circom gives the same bytes every time, so `npm run compile` checks each compiled circuit against
   its `setup.json`. The witness generator carries the source's line numbers, so even a line added
   to a comment fails: a change means a new setup.
@@ -216,20 +271,23 @@ Each circuit has its own, in its `setup/`.
 ### What one proof costs
 
 Measured in Node 22.23 on a 4-core Intel Xeon at 2.30 GHz, each the median of five after the first
-in a process, which takes about 0.2 to 0.3 s more:
+in a process, which takes about 0.2 to 0.3 s more. With Node's `Buffer` taken away, as a browser
+runs them, the times are the same.
 
-| | The verification | The reputation proof, 8 slots at depth 20 | The facts proof, 8 slots at depth 8 |
-|---|---|---|---|
-| Constraints | 5,980 | 53,354 | 23,949 |
-| Building the tree | none | about 1.2 s for 5,008 leaves, about 0.24 ms a leaf | about 70 ms for 256 facts |
-| Making the proof | about 0.4 s | about 2.6 s more | about 1.3 s, the tree included |
-| Checking it | about 12 ms | about 13 ms | about 9 ms |
-| The proof | about 725 bytes as snarkjs writes it, 256 as a profile carries it (`proofBytes`) | the same | the same |
+| | The verification | The reports proof, 4 labels at depth 20 | The trust proof, 3 numbers at depth 20 | The facts proof, 8 slots at depth 8 |
+|---|---|---|---|---|
+| Constraints | 5,980 | 32,454 | 8,545 | 23,949 |
+| The proving key, downloaded once | 3.7 MB | 18.7 MB | 5.6 MB | 14.5 MB |
+| Building the list | none | about 2.1 s for 5,000 profiles, about 0.43 ms a profile | the same | about 70 ms for 256 facts |
+| Making the proof | about 0.4 s | about 1.7 s; a list of 24 labels, six proofs, about 10 s | about 0.7 s | about 1.3 s, the tree included |
+| Memory at its most | about 350 MB | about 450 MB | about 370 MB | about 430 MB |
+| Checking it | about 12 ms | about 11 ms a proof; a list of 24 labels, about 65 ms | about 11 ms | about 9 ms |
+| The proof | about 725 bytes as snarkjs writes it, 256 as a profile carries it (`proofBytes`) | the same | the same | the same |
 
 ## Use it
 
 ```ts
-import { checkFacts, checkReputation, checkVerification, factsProofFromJson, factsProofToJson, proveFacts, proveReputation, proveVerification } from '@foundationforest/proofs'
+import { REPORTS_WIDTH, TRUST_WIDTH, buildList, checkFacts, checkReports, checkTrust, checkVerification, factsProofFromJson, factsProofToJson, proveFacts, proveReports, proveTrust, proveVerification } from '@foundationforest/proofs'
 
 const setup = (c: string) => ({ wasm: `proofs/${c}/setup/${c}.wasm`, zkey: `proofs/${c}/setup/${c}.zkey` })
 
@@ -238,9 +296,16 @@ const v = await proveVerification({ seed, stamp, label: 'tutoring/tutor', artifa
 // Any reader, from what the profile shows:
 await checkVerification({ proof: v.proof, verifier: v.verifier, verifierName: v.verifierName, label: 'tutoring/tutor', profile: v.address }) // true
 
-// Two profiles' score, from the leaves an index published, shown on a third profile of the same seed:
-const r = await proveReputation({ seed, labels: ['tutoring/tutor', 'cleaning/cleaner'], leaves, profileLabel: 'tutoring/new', artifacts: setup('reputation') })
-await checkReputation({ proof: r.proof, root: r.root, score: r.score, profile: r.address, index, time, signature }) // true
+// The reports on the person's profiles under every label on a reader's list, from the leaves an index
+// published, in slices of four, shown on the person's own profile, `own`:
+const reports = buildList(reportsLeaves, REPORTS_WIDTH)
+const r = await proveReports({ seed, labels, list: reports, profileLabel: own, artifacts: setup('reports') })
+await checkReports({ slices: r.slices, total: r.total, root: r.root, profile: r.address, index, time, signature, labels }) // true
+
+// The three numbers the index's trust list holds for `own`, shown on another profile of the same seed:
+const trust = buildList(trustLeaves, TRUST_WIDTH)
+const t = await proveTrust({ seed, label: own, list: trust, profileLabel: 'tutoring/tutor', artifacts: setup('trust') })
+await checkTrust({ proof: t.proof, label: own, numbers: t.numbers, root: t.root, profile: t.address, index, time: trustTime, signature: trustSignature }) // true
 
 // Two facts from the stamp, from one profile, made for one reader, sent as JSON:
 const f = await proveFacts({ seed, stamp, label: 'tutoring/tutor', show: [{ name: 'given name', value: 'Ana' }, { name: 'nationality', value: 'ES' }], time: Date.now(), to: reader, artifacts: setup('facts') })
@@ -269,15 +334,17 @@ checking:
 
 ```
 verification/setup/setup.sh
-reputation/setup/setup.sh
+reports/setup/setup.sh
+trust/setup/setup.sh
 facts/setup/setup.sh
 ```
 
 `test/` makes and checks real proofs for keys/'s test person, checks that every way a proof must
-fail does (another seed, verifier, name, label or profile; a forged or changed signature; a leaf
-not in the tree; a profile counted twice; a changed output, root or time; a fact the stamp does
-not hold, a changed fact, another reader or time, a changed match number), and proves once with
-Node's `Buffer` taken away, as a browser runs it.
+fail does (another seed, verifier, name, label or profile; a forged or changed signature; a label
+left out, walked twice or changed; a reported profile shown as not in the list; someone else's leaf;
+a wrong total, a changed number, root or time; a trust proof on the profile it copies from; a fact
+the stamp does not hold, a changed fact, another reader or time, a changed match number), and
+proves once with Node's `Buffer` taken away, as a browser runs it.
 
 ## Promises
 
@@ -288,15 +355,15 @@ Node's `Buffer` taken away, as a browser runs it.
   the label it shows, though a person with stamps on two seeds has a key for each under one label,
   and a reader that counts both counts that person twice: how many stamps a human gets is each
   verifier's.
-- **A reputation proof stays with its person.** It counts only profiles whose keys come from the
-  prover's own seed, each at most once, and lands only on a profile of the prover's own, so a
-  person with two seeds cannot carry one seed's score to the other's. That profile need not hold a
-  stamp of its own: a reader that wants one reads its verifications. **The score is the plain
-  average** of the scores of the profiles counted, rounded down, and nothing else.
-- **Nothing else is in a verification or a reputation proof:** not the seed, the stamp or the
-  person, nor which profiles were counted or how many, though a verification shows which verifier
-  signed, since its key and name hash are public, and in a small tree the exact score can point at
-  one leaf.
+- **A reports proof leaves nothing out, and a trust proof stays with its person.** A reports proof
+  counts every label on the list it names, each once, and only profiles of the prover's own seed. A
+  trust proof copies only from a profile of the prover's own seed, and holds only on another of
+  theirs.
+- **Nothing else is in a verification, a reports proof or a trust proof:** not the seed, the stamp
+  or the person, nor which profiles were counted or which one the numbers came from, though a
+  verification shows which verifier signed, since its key and name hash are public; a reports proof
+  shows the labels it walked, and a trust proof the label it copied from; and a total or a number
+  few profiles in a list share can point at one of them.
 - **A facts proof shows only what its verifier signed.** It holds only when the verifier with that
   key signed those facts, under that name, in a stamp for the seed behind that profile, and only for
   the reader and the time it was made for. It shows nothing of the stamp's other facts, the stamp,
@@ -307,7 +374,7 @@ Node's `Buffer` taken away, as a browser runs it.
 
 - Each circuit's setup was made by one party, the Forest Foundation, which ran its
   `setup/setup.sh` and so could make a false proof for that circuit. A public setup ceremony is
-  planned.
+  planned once the circuits stop changing and more people use them.
 - A verifier's name beside a proof is a claim; the key is the fact. Anyone can write any name, and
   a reader trusts keys.
 - A shown fact stays shown: the reader can keep it and pass the proof on, and the proof still names
@@ -319,9 +386,16 @@ Node's `Buffer` taken away, as a browser runs it.
 - A leaked verifier key signs for anyone, and a proof carries no date but its maker's word. An
   index can note when it first saw each proof, so a reader may stop counting proofs under that key
   first seen after the leak.
-- In a small tree, the exact score can point at one leaf; the app should say so before a proof is
-  shown.
-- Building the tree takes about four minutes for a million leaves; an app that asks the index for
+- Each reports proof shows its own slice's total, so when a person has reports, the reported
+  profile can be narrowed to that slice's labels.
+- A total, or the numbers a trust proof copies, can point at one profile where few in the list
+  share them; the app should say so before a proof is shown.
+- A reports proof counts only the labels on its list: a profile under any other label is not
+  counted, and the reader's list decides which are.
+- A list is only as true as its index: one that leaves a reported profile out of its list, or
+  builds it out of order, lets a proof count that profile as unreported. Anyone can build the list
+  again from what the index publishes and compare its root.
+- Building a list takes about seven minutes for a million profiles; an app that asks the index for
   its path instead tells the index which profiles are its.
 - Not audited.
 
@@ -335,18 +409,19 @@ verifier's choice.
 Yes. Each gives its own verification for the same profile, the profile shows them all, and each
 reader decides which count and how much each weighs.
 
-**Why at most eight profiles, in a tree of depth 20?**
-Each slot costs about 6,500 constraints, most of them its path's Poseidon hashes; eight covers two
-roles in each of four markets and keeps a proof to a few seconds. Depth 20 holds a million leaves.
-More of either is a new circuit and a new setup.
+**Why four labels a proof, in a tree of depth 20?**
+Each label costs about 7,750 constraints, most of them its path's Poseidon hashes, and about 4 MB of
+proving key. Four keep the key a phone downloads once at about 19 MB and a proof under two seconds;
+a list of any length takes as many proofs as it needs. Depth 20 holds a million profiles. More of
+either is a new circuit and a new setup.
 
 **Can I show I'm over 18 without showing my birth date?**
 Not with the facts proof: it shows each fact whole. A proof about a fact without showing it would
 be a circuit of its own.
 
-**Why is the reputation proof checked off chain?**
-Nothing on chain needs a reputation, and a program that cannot change could not take a better
-circuit. Whoever is shown a proof checks it.
+**Why are these proofs checked off chain?**
+Nothing on chain needs a count of reports or an index's numbers, and a program that cannot change
+could not take a better circuit. Whoever is shown a proof checks it.
 
 **What happens to today's proofs after the public setup ceremony?**
 They keep checking as they do. The ceremony's setups come with new circuits under new names,

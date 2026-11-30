@@ -154,8 +154,8 @@ The person decides what to do with their keys. An app that holds them should kno
    That copy of the seed sits on hosts, and whoever holds any one of the passkeys holds the seed.
 2. Access keys are made to be handed out. An AI app, a service or another person acts for a profile
    with an access key the profile lists, never with the seed or a main key.
-3. Verifications, reputation proofs and facts proofs are made on the device, from the seed, never
-   delegated.
+3. Verifications, reports proofs, trust proofs and facts proofs are made on the device, from the
+   seed, never delegated.
 
 ## Use it
 

@@ -16,7 +16,7 @@ Forest lets people offer, deal with and review each other through profiles they 
 | Directory | What it is | When it matters |
 |---|---|---|
 | `keys/` | The recipe that makes every key from your seed, and access keys | Whenever an app holds a seed |
-| `proofs/` | Three proofs a device makes and anyone checks: that a profile comes from a stamped seed, the trust it carries from your other profiles, naming none, and facts you choose from a stamp, shown to one reader | When a profile shows it's verified, carries trust, or shows someone facts about you |
+| `proofs/` | Four proofs a device makes and anyone checks: that a profile comes from a stamped seed; the reports on all your profiles added up, label by label; the numbers an index holds for one of your profiles, shown on another without naming it; and facts you choose from a stamp, shown to one reader | When a profile shows it's verified, its reports or its trust, or shows someone facts about you |
 | `folders/` | How a profile writes, locks and reads its entries; the inbox; files; the Profiles folder; and the host API every host answers | Everything a profile says |
 | `escrows/` | A lockbox on chain that holds a deal's money by a schedule both sides agreed. On Solana, the one place the standard touches a chain | When payments come; no app offers them yet |
 
@@ -55,5 +55,5 @@ Everything here is Apache-2.0 ([LICENSE](LICENSE)).
 
 ## Limits
 
-- Each proof's one-time setup was made by one party, the Forest Foundation, which could fake proofs for it. A public setup ceremony is planned.
+- Each proof's one-time setup was made by one party, the Forest Foundation, which could fake proofs for it. A public setup ceremony is planned once the circuits stop changing and more people use them.
 - There is no seed recovery. Lose the seed, and its profiles are gone.

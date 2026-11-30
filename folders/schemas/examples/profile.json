@@ -29,20 +29,53 @@
   ],
   "proofs": [
     {
-      "circuit": "reputation",
-      "index": "4bQDpBgvr2V6K17nxuyXQREka3hzHuFCTnR2ieKRtqrz",
-      "root": "18619871728f6ad817776768645b0878bf80bf19042cadd802b36e8b85fd0c3d",
-      "time": 1790812800000,
-      "signature": "tSWJzxuKrAlyv4WyvnL8Y2QdRp07bOaBxz6WdVHQMyOpWAuySWVlqa09AxRwHr-2q7HZ02DxU2tXYZjURk8VBQ",
-      "score": 85,
-      "proof": "Kgsg-t-53xplHOmR7ksd9yCaVTjb69Q85d8AqdrDGrcskR86AmUF0mbp9_YHRt7cwSPMtbHxQk6lOqGGWqF_gQFtKYGXN_NK885q0fl223MkDf_LkVKxuH1kBomzZdjkDFyJ9eWKTNke78z78hRLAnVxIhAaQIIDtukRMEcxkFMo9faXM051-4DK_J25-PzqWHgeWIGCkx6Rx8yXojfg5CT323hgnmqqsrNdOONKsMabEM2cxFwDQsjFmLRabscSJOes-YA02pWWeCkas9xNzf6J3yzsAYxqG2AAIQRMihYk9yBsgx58Qgts5fj4OZxFpraqRzXcaSowqORNnewdeQ"
-    },
-    {
       "circuit": "verification",
       "verifier": "EyQqRjUNPJBrsaFccnJoWttytrsUZeoF26bCiS6BXs7G",
       "verifierName": "verifier-a.example",
       "label": "tutoring/seller",
-      "proof": "Bdt_QHhVLkRpz6zqI4NTCprKmTJ6SexlMh65a2wMk6gid2Ho-e-A3E4kmRu-CWTKFFhiHejyfNCpTq9YdjNZpi0_gZmaAdQvQei44iGYIpGSxPZj2tH-N-rNOCeyO_WJKtVp0ps3IeMkW5WjCvjt9XexIt1sPLUPj7ny2as9s2YEFXgmN8Kc9ZMhu387rN8tCttX6EOUcEpmMhA8Yop4JBhWOCQq5z9nBoVHR4aIdSJmdcuGykR2DCA7SwTAjAvdDaRx-etv1L2Q1TPQlQBO8iA7oo3xADylKFuGZNA5HrEFB3j72Ew4AKnR1WcV2ROYN--BfexRyOK4wl1MZMJbXA"
+      "proof": "BlcdLtZ1YJwfebEyJrHl6CLxrcTsHoiJoEaCH3qeg0oTDgH-mvkYLvK46tHevx5nrAG812G7opOEGXtH0dNnbBwOZSQ7PWRbSVBqjOrG74r0Rxe_QHZuNYduYnq-OiBGAw2upZuyFZC3e1ULQCAlHP9zRFZsFXzqu6hx-EnY4U8WZ4lQnLLv_mDw1Lo8obCDiG9Ye1up70tBx_xipDlTrhMTjCO9JJGKEMx3kK9VHLK6WcJ0tkTodHSrBVzgTVKFMFYEjL0A1idtbgeE2jJGFs9hheox_WVLnBYoLcZ__tItaRoNLpMa9uc0V-F0vbRsqevVQA7tlU1fQbmp0XLPbg"
+    },
+    {
+      "circuit": "trust",
+      "index": "4bQDpBgvr2V6K17nxuyXQREka3hzHuFCTnR2ieKRtqrz",
+      "root": "2e70a66c2bf88dee3d19b3e981151a4db5b1cc890a9d3d5ee17dbb27c7ac64a8",
+      "time": 1790812800000,
+      "signature": "EvWcp4Eq5it5F94avSZ-XQioyPd9M3wXIKm0_M_6LxIz8PqU7ZKD1FAj54A5-Oi6JRXQJLHQSvVeCQ3ct7CUAQ",
+      "label": "tutoring/buyer",
+      "numbers": [
+        70,
+        3,
+        1
+      ],
+      "proof": "BMTWDAJ2LpuFdAz-x8zYO4-spZftyVLhn-yGoD3lbCcNefU8joFB9MjVVBASlBVd5kIL5DTwL-yvfbI2drSv5Rx_ohCBddBsDp4ZyHShpy0xLfUnGTlR3F7BFifXnCW3Gp78AbbPxb7wRSgTaWHpJAwbm-4CnBCjdT-7Leuor4ISkVAV0nS8jffKQmEraQCVSTCg7BlAta033kCxjj0XXAKEZslOrh-F0FEukI1hyQ0uIc05Ev5RBztuzafMaHwtKA9PwAxrLhyJmIsrGW5NwFs292oxG0VowQM3SnkhPIYs7WP92TdeUfw0_0mF847wixxsKQ8S7qKkMq02wRjfUg"
+    },
+    {
+      "circuit": "reports",
+      "index": "4bQDpBgvr2V6K17nxuyXQREka3hzHuFCTnR2ieKRtqrz",
+      "root": "1b0a60b572cdc12eb4f721770c1f462167afe785500ddce990148fdf749cf056",
+      "time": 1790812800000,
+      "signature": "SHQU3KVf-TRsIYUN0YBQI5jRSeE1JJYy7W8g3rqROI6N3BqhkpHhptiaJsXMt_NJKdfN7g96Oft7uDeaMEgEBA",
+      "total": 3,
+      "slices": [
+        {
+          "labels": [
+            "tutoring/seller",
+            "tutoring/buyer",
+            "cleaning/seller",
+            "cleaning/buyer"
+          ],
+          "total": 3,
+          "proof": "FZ4Z4OUM17yKV-mkFE29D0b7g2cgxcUSa3CitARF6BMjuNb6ue8KpTF7wij490r7PX22lD5xN-VlboA8J2jZRxD7y21NxsoObfhSvum7tz6wHv7iZXKAwabPq5jSxlqhCtJxG4n70PlLcDaZ0PO8BGv1Fj61OhelNWt8om4Z0FgXK8GxOKKMj3vaGcSSnbcTmAfKJ9qmC-1gEKJ_1kiJDQ6Wljof452YSvXg3raJWBxELRGbH6vm5ocStPVbyJOXLcxM0iDK1GMcgZxBmgJ_hmkR-FOwIRv8m7t-ZTtaeR8F-sFZfd87m7VEJkIb7VVjZKzso3IUk1OZQvOcL1cNeQ"
+        },
+        {
+          "labels": [
+            "moving/seller",
+            "moving/buyer"
+          ],
+          "total": 0,
+          "proof": "HtuNQQdyj9hfoBjDfWsVK1FSWk-q96qwYCamhBsnGcsmPhgkFuO42BNuTB2636qaIgkHKpyommQ96GHm_3k_xR_uyaWW6eHqK9n2lYhFjJ4P-VC1GpCjMNieZnYeoB6JLVAW70JiG3zfCOh1wzFQ-pBnNiDTTKe-zDn4JdbvQnUb7ArN1ZZ7Q3B8fAi7CjimTmx68_03TOH4GSMznzlEDCwcTWCnrxTLoMI5Uw3gu8gBnhR2nP2K2CJpqKREirI1JKMYQby-7GmsQ6nP4dUAcWKz6GYQcmdqfQD7C5hs7qQOUEu-jHp-lJQTP7cjnW-o9buOimPDeutHIuQmYmj3tw"
+        }
+      ]
     }
   ]
 }
