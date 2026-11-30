@@ -33,28 +33,28 @@
       "verifier": "EyQqRjUNPJBrsaFccnJoWttytrsUZeoF26bCiS6BXs7G",
       "verifierName": "verifier-a.example",
       "label": "tutoring/seller",
-      "proof": "DlRAs-krqgOflSS43KmQzWOeVa0L4w8VSCnwFiLJmEYBJjWDet1KeXOMAfAl5P_dcOdawwSY3K0FbVSFq0sNUA6PZUuGFT2t9o2AKaW27LRRPhbEyEhn6SPy4CO8K0hrJ98Ll1_D-pFih_CFKKGOVscZGOX7s5uPdcNYv7btRzAWvGa0cEzcDBw4JyIcRnzJaMbJSyCBrKumztgLYdp3yCj8WTaxAibROybIcWBaRtscKRyLi3euO4SATcJCOTk9Chz8ssMoZn5pqyGKma5Zkuj5M2infnaYHu3UfJHSL9YQdolY6KuqMrx5Ha4B70IWxaqda8vjwQ7r427uYMjmsA"
+      "proof": "BlcdLtZ1YJwfebEyJrHl6CLxrcTsHoiJoEaCH3qeg0oTDgH-mvkYLvK46tHevx5nrAG812G7opOEGXtH0dNnbBwOZSQ7PWRbSVBqjOrG74r0Rxe_QHZuNYduYnq-OiBGAw2upZuyFZC3e1ULQCAlHP9zRFZsFXzqu6hx-EnY4U8WZ4lQnLLv_mDw1Lo8obCDiG9Ye1up70tBx_xipDlTrhMTjCO9JJGKEMx3kK9VHLK6WcJ0tkTodHSrBVzgTVKFMFYEjL0A1idtbgeE2jJGFs9hheox_WVLnBYoLcZ__tItaRoNLpMa9uc0V-F0vbRsqevVQA7tlU1fQbmp0XLPbg"
     },
     {
       "circuit": "trust",
       "index": "4bQDpBgvr2V6K17nxuyXQREka3hzHuFCTnR2ieKRtqrz",
-      "root": "1271ccf27f3973ba9ec1037d3ac65b50c6f1c75451720d4f78a403e99f981b19",
+      "root": "2e70a66c2bf88dee3d19b3e981151a4db5b1cc890a9d3d5ee17dbb27c7ac64a8",
       "time": 1790812800000,
-      "signature": "xb79Flt1uM8oxyo6vVBnP0mlgU_gLiulqvgmIRZ2WpIcD1oh1fn8gxO_ib8WvpA58LD03050OHgTALKAi-3EAg",
+      "signature": "EvWcp4Eq5it5F94avSZ-XQioyPd9M3wXIKm0_M_6LxIz8PqU7ZKD1FAj54A5-Oi6JRXQJLHQSvVeCQ3ct7CUAQ",
       "label": "tutoring/buyer",
       "numbers": [
         70,
         3,
         1
       ],
-      "proof": "Adn6MQ6D1Ms9ePpuPrnfuodmFMY8nHqFEAUEcAyJezQrrcqNVQ5fF0B0iKmi0N84BQiojmg6p_OByLssGyDOeBtxqN5DtqMXksif65YiNlxNe84SedoLhuzcB4wZ8S7TIWVar9_az5JMtyOIPlXm_SIBVUUk1w7kuBjUIobx590RMhyFyKGm24a-uQ4ON2iFqg7xtAAIh54Tty5JNaV_Hwo2HN_TM4YN-jL9OG9mjDQ3esq4YxRN7alRRNWhdf8AKyO8XmNSUpCTOJepqd9gqKKrdjWADIeN8gi_dW-slIcSPK8kZtU1AfQ6MlbEtKBqtiF3MiZgAtyq0bh-QOxerA"
+      "proof": "BMTWDAJ2LpuFdAz-x8zYO4-spZftyVLhn-yGoD3lbCcNefU8joFB9MjVVBASlBVd5kIL5DTwL-yvfbI2drSv5Rx_ohCBddBsDp4ZyHShpy0xLfUnGTlR3F7BFifXnCW3Gp78AbbPxb7wRSgTaWHpJAwbm-4CnBCjdT-7Leuor4ISkVAV0nS8jffKQmEraQCVSTCg7BlAta033kCxjj0XXAKEZslOrh-F0FEukI1hyQ0uIc05Ev5RBztuzafMaHwtKA9PwAxrLhyJmIsrGW5NwFs292oxG0VowQM3SnkhPIYs7WP92TdeUfw0_0mF847wixxsKQ8S7qKkMq02wRjfUg"
     },
     {
       "circuit": "reports",
       "index": "4bQDpBgvr2V6K17nxuyXQREka3hzHuFCTnR2ieKRtqrz",
-      "root": "25b0d929a027d090b9e6713afda5063a88046d99c42c4b7633798556c6b50414",
+      "root": "1b0a60b572cdc12eb4f721770c1f462167afe785500ddce990148fdf749cf056",
       "time": 1790812800000,
-      "signature": "McBEZ14h3dgG_YAwp9MOYWL-dN6KByWfyuFy-Xj-tal-2qMX72ubfvo1D8mBTyIOCB7lgSY_4F2pdAGQbIBgAQ",
+      "signature": "SHQU3KVf-TRsIYUN0YBQI5jRSeE1JJYy7W8g3rqROI6N3BqhkpHhptiaJsXMt_NJKdfN7g96Oft7uDeaMEgEBA",
       "total": 3,
       "slices": [
         {
@@ -65,7 +65,7 @@
             "cleaning/buyer"
           ],
           "total": 3,
-          "proof": "F2kn3xZYJKKUxpaNXb3EVI-M-2Qh7yRs2b8JMw5gAn4uUbroeYVJgJA2s0lEQEJLSkaWgP-Wqi5HkPhoOZ9vhQC_gf_xrklo9kWZvrEg4Qwu9Uy72lDh8khbNjJM3b2dAo8wkBMVNQ4RByz61LAQLufiJCTyz_LIQMhFaxkwkXQPZJaoJUa_x2gllGLGlYsZ186x5lFrOb3ACoB8RX3aAAtghdvvshyPng29vuoJwftfo4XTMaVByZAUJje_JmohC6ztsCtDwwxv09XYgbh0ksDqKOsrj129LrySHpEnF8sKdOAjTSmqfKEJlhpYuzPAVzF0SqUSOD8oTCOl4M7SLw"
+          "proof": "FZ4Z4OUM17yKV-mkFE29D0b7g2cgxcUSa3CitARF6BMjuNb6ue8KpTF7wij490r7PX22lD5xN-VlboA8J2jZRxD7y21NxsoObfhSvum7tz6wHv7iZXKAwabPq5jSxlqhCtJxG4n70PlLcDaZ0PO8BGv1Fj61OhelNWt8om4Z0FgXK8GxOKKMj3vaGcSSnbcTmAfKJ9qmC-1gEKJ_1kiJDQ6Wljof452YSvXg3raJWBxELRGbH6vm5ocStPVbyJOXLcxM0iDK1GMcgZxBmgJ_hmkR-FOwIRv8m7t-ZTtaeR8F-sFZfd87m7VEJkIb7VVjZKzso3IUk1OZQvOcL1cNeQ"
         },
         {
           "labels": [
@@ -73,7 +73,7 @@
             "moving/buyer"
           ],
           "total": 0,
-          "proof": "LhDj4DcrRaE1qvliYe-i-bGAx80c025WNdJsOCvvpUwd4mlYAF3dvwZjC5pzUqZv2K3MjPjizy9q-Jy6mm04qgxot8ffL6futQ4gdJYxAxCS7QDUgN4MzzhMmPyZDJ8lBK3Gwgrv-_2WT71GA62TFWt0CVr-MUrkaLWtOWXPgdQY6BJZMZHTr2az-4RqYxC8Q_kSEwAVw0ZeHWtbp-pHIxw7sTGLwiN-mreOlCJTJJfK2OaShszWNX_Kb-INifqEHx8nvBt3vqK73vtdqT0eOLQ-l0PQKG2vzccgbZNpSdwa3wIwQH3BzqquBkDimCd-w-ad27RrHlBd5pUy9uwILQ"
+          "proof": "HtuNQQdyj9hfoBjDfWsVK1FSWk-q96qwYCamhBsnGcsmPhgkFuO42BNuTB2636qaIgkHKpyommQ96GHm_3k_xR_uyaWW6eHqK9n2lYhFjJ4P-VC1GpCjMNieZnYeoB6JLVAW70JiG3zfCOh1wzFQ-pBnNiDTTKe-zDn4JdbvQnUb7ArN1ZZ7Q3B8fAi7CjimTmx68_03TOH4GSMznzlEDCwcTWCnrxTLoMI5Uw3gu8gBnhR2nP2K2CJpqKREirI1JKMYQby-7GmsQ6nP4dUAcWKz6GYQcmdqfQD7C5hs7qQOUEu-jHp-lJQTP7cjnW-o9buOimPDeutHIuQmYmj3tw"
         }
       ]
     }

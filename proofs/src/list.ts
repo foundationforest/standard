@@ -3,13 +3,14 @@
 // signs, a list's root with a time. It talks to no network: the caller passes in the index's
 // published leaves.
 //
-// A list is sorted by each key's number, the lowest 252 bits of its x. Each leaf holds a key's
-// number, the next key's number and the key's numbers, so a key that is in the list has a leaf
-// whose number is its own, and a key that is not has the one leaf whose number is below its own and
-// whose next is above: one path shows either. The first leaf, number 0, stands below every key, and
-// the last leaf's next, 2^252, above every key.
+// A list is sorted by each key's number, the lowest 252 bits of Poseidon(x, y). Each leaf holds a
+// key's number, the next key's number and the key's numbers, so a key that is in the list has a
+// leaf whose number is its own, and a key that is not has the one leaf whose number is below its
+// own and whose next is above: one path shows either. The first leaf, number 0, stands below every
+// key, and the last leaf's next, 2^252, above every key.
 
 import { Group } from '@semaphore-protocol/group'
+import { poseidon2 } from 'poseidon-lite/poseidon2'
 import { poseidon3 } from 'poseidon-lite/poseidon3'
 import { poseidon5 } from 'poseidon-lite/poseidon5'
 
@@ -19,7 +20,7 @@ import { type Point, isFieldElement } from '@foundationforest/keys'
 export const DEPTH = 20
 /** Every number in a list is below this. */
 export const BOUND = 2n ** 32n
-/** A key's number is its x's lowest KEY_BITS bits: circomlib's LessThan compares numbers this wide. */
+/** A key's number is Poseidon(x, y)'s lowest KEY_BITS bits: circomlib's LessThan compares numbers this wide. */
 export const KEY_BITS = 252
 /** The last leaf's next: above every key's number. */
 export const END = 2n ** BigInt(KEY_BITS)
@@ -55,11 +56,12 @@ export type List = {
 }
 
 /**
- * A key's number: the lowest 252 bits of its x. Only one point of the prime-order subgroup has a
- * given x, so x alone names the key; and a number this wide is one circomlib's LessThan compares.
+ * A key's number: the lowest 252 bits of Poseidon(x, y). No other point has it but by breaking
+ * Poseidon, so a leaf answers only for the key it holds; and a number this wide is one circomlib's
+ * LessThan compares.
  */
 export function keyNumber(profile: Point): bigint {
-  return profile[0] & (END - 1n)
+  return poseidon2([profile[0], profile[1]]) & (END - 1n)
 }
 
 /** A leaf's hash: Poseidon of its number, its next and its numbers. Two widths, two hashes. */
@@ -73,21 +75,14 @@ export function leafHash(leaf: Listed): bigint {
 /**
  * The list an index publishes, from its leaves in any order: sorted by key number, with the first
  * leaf added. Refuses a width the circuits do not read, a leaf of another width, a number out of
- * range, two leaves for one key number, and more leaves than the circuits' depth holds. It does not
- * check that a key is a real profile key, so whoever builds a list gives it only keys read from
- * addresses with keys/'s pointOf, which refuses any other point.
+ * range, two leaves for one key number, and more leaves than the circuits' depth holds.
  */
 export function buildList(leaves: ListLeaf[], width: number): List {
   if (width !== REPORTS_WIDTH && width !== TRUST_WIDTH) throw new RangeError(`a list holds ${REPORTS_WIDTH} or ${TRUST_WIDTH} numbers a leaf`)
   if (leaves.length + 1 > 2 ** DEPTH) throw new RangeError(`a list holds at most 2^${DEPTH} - 1 profiles`)
   const keyed = leaves.map((leaf, i) => {
-    // A key is not checked to be a real profile key: checking costs about 1 ms a key, keys/'s
-    // pointOf, against about 0.3 ms a leaf for the whole build, so a million profiles would take
-    // about 21 minutes instead of 5. Another point can share a real key's number: for a real key
-    // (x, y), (x, -y) passes here with the same number. Alone in a list, its leaf answers for the
-    // real key, whose proof then reads its numbers; beside the real key, this refuses two leaves
-    // for one key number, and no list is built. So whoever builds a list gives it only keys read
-    // from addresses with keys/'s pointOf, which refuses any other point.
+    // A key is not checked to be a profile's: its number is Poseidon of the whole point, so a leaf
+    // answers only for the key it holds, whatever point that is.
     if (!isFieldElement(leaf.profile[0]) || !isFieldElement(leaf.profile[1])) throw new RangeError(`leaf ${i}: not a field element`)
     if (!Array.isArray(leaf.numbers) || leaf.numbers.length !== width) throw new RangeError(`leaf ${i}: ${width} numbers`)
     if (leaf.numbers.some((n) => typeof n !== 'bigint' || n < 0n || n >= BOUND)) throw new RangeError(`leaf ${i}: a number is from 0 to 2^32 - 1`)

@@ -4,12 +4,12 @@ pragma circom 2.1.5;
 // counted, and they add up to this", shown on a profile of mine (../README.md, The reports proof).
 //
 // A slot is one label: its scope, and the leaf of the index's reports list that answers for the
-// key the seed gives at that scope. The list is sorted by each key's number, the lowest 252 bits of
-// its x, and each leaf holds a key's number, the next key's number and its reports. The key's
-// number is at or above the leaf's and below its next: equal, the key is in the list and its
-// reports count; above, it is not, and it counts 0. Only one leaf of a list built right answers
-// for a key, so no slot can pick another. A slot whose scope is 0 is blank and counts 0; it is
-// looked up like any other.
+// key the seed gives at that scope. The list is sorted by each key's number, the lowest 252 bits
+// of Poseidon(x, y), and each leaf holds a key's number, the next key's number and its reports.
+// The key's number is at or above the leaf's and below its next: equal, the key is in the list and
+// its reports count; above, it is not, and it counts 0. Only one leaf of a list built right
+// answers for a key, so no slot can pick another. A slot whose scope is 0 is blank and counts 0;
+// it is looked up like any other.
 //
 // The labels are public as one number, Poseidon of the slots' scopes, which a reader works out from
 // the labels themselves: it knows which were walked, and sees that none is there twice. A person
@@ -52,13 +52,14 @@ template ProfileKey() {
     out <== key.out;
 }
 
-// A key's number in a list: the lowest 252 bits of its x, from x's one spelling in bits, so a key
-// has one number.
+// A key's number in a list: the lowest 252 bits of Poseidon(x, y), from the hash's one spelling in
+// bits, so a key has one number, and no other point has it but by breaking Poseidon.
 template KeyNumber() {
-    signal input x;
+    signal input x, y;
     signal output out;
 
-    signal bits[254] <== Num2Bits_strict()(x);
+    signal hash <== Poseidon(2)([x, y]);
+    signal bits[254] <== Num2Bits_strict()(hash);
     component number = Bits2Num(252);
     for (var i = 0; i < 252; i++) {
         number.in[i] <== bits[i];
@@ -97,7 +98,7 @@ template Reports(L, DEPTH) {
     var sum = 0;
     for (var i = 0; i < L; i++) {
         var key[2] = ProfileKey()(seed, scopes[i]);
-        var number = KeyNumber()(key[0]);
+        var number = KeyNumber()(key[0], key[1]);
 
         var leaf = Poseidon(3)([leafNumbers[i], leafNexts[i], leafReports[i]]);
         var slotRoot = BinaryMerkleRoot(DEPTH)(leaf, pathLengths[i], pathIndices[i], pathSiblings[i]);

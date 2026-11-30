@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 
 import { groth16 } from 'snarkjs'
 
-import { BN254_R, keyScalar, mainKey, packSignature, publicKeyOf, scopeOf, seedNumber, serviceKey, signBytes } from '@foundationforest/keys'
+import { BN254_R, type Point, keyScalar, mainKey, packSignature, publicKeyOf, scopeOf, seedNumber, serviceKey, signBytes } from '@foundationforest/keys'
 import {
   BN254_P,
   DEPTH,
@@ -55,6 +55,8 @@ const leafOf = async (s: Uint8Array, label: string, reports: bigint): Promise<Li
 const field = () => BigInt('0x' + randomBytes(32).toString('hex')) % BN254_R
 const madeUp = (n: number): ListLeaf[] => Array.from({ length: n }, (_, i) => ({ profile: publicKeyOf(keyScalar(field())), numbers: [BigInt(1 + (i % 6))] }))
 const theirs = await leafOf(otherSeed, 'cleaning/buyer', 9n)
+const mineByLabel = new Map(await Promise.all(labels.map(async (l) => [l, (await mainKey(seed, l)).publicKey] as const)))
+const mineOf = (slot: number) => mineByLabel.get(labels[slot]!)!
 const leaves = [...madeUp(97), await leafOf(seed, labels[1]!, 3n), await leafOf(seed, labels[2]!, 2n), theirs]
 const list = buildList(leaves, REPORTS_WIDTH)
 
@@ -168,9 +170,9 @@ test('the 256 bytes a profile entry stores: the same proof back, and it checks f
 const good = () => reportsInput({ seed, labels: labels.slice(0, 4), list, profileLabel }).input as Record<string, any>
 /** What circom's witness generator says when a constraint does not hold: there is nothing to prove. */
 const refused = (input: Record<string, unknown>) => assert.rejects(groth16.fullProve(input, artifacts.wasm, artifacts.zkey), /Assert Failed/)
-/** A slot's leaf and path set to the list's leaf at or below this key number. */
-function setLeaf(input: Record<string, any>, slot: number, number: bigint) {
-  const found = list.lookup([number, 0n])
+/** A slot's leaf and path set to the leaf that answers for this key. */
+function setLeaf(input: Record<string, any>, slot: number, profile: Point) {
+  const found = list.lookup(profile)
   input.leafNumbers[slot] = found.leaf.number
   input.leafNexts[slot] = found.leaf.next
   input.leafReports[slot] = found.leaf.numbers[0]
@@ -186,12 +188,16 @@ test("the circuit refuses another seed's number", async () => {
 })
 
 test('the circuit refuses a reported profile shown as not in the list: the leaf below it does not answer for it', async () => {
+  // tutoring/buyer, or cleaning/seller if tutoring/buyer's leaf is the lowest: the leaf just below
+  // the reported profile's has its number as next, not above it.
   const input = good()
-  const mine = keyNumber((await mainKey(seed, labels[1]!)).publicKey)
-  assert.equal(input.leafNumbers[1], mine, 'listed, with its own leaf')
-  // The leaf just below tutoring/buyer's: its next is tutoring/buyer's own number, not above it.
-  setLeaf(input, 1, mine - 1n)
-  assert.equal(input.leafNexts[1], mine)
+  const numbers = leaves.map((l) => keyNumber(l.profile))
+  const slot = [1, 2].find((i) => numbers.some((n) => n < keyNumber(mineOf(i))))!
+  const mine = keyNumber(mineOf(slot))
+  assert.equal(input.leafNumbers[slot], mine, 'listed, with its own leaf')
+  const below = leaves.reduce((best, l) => (keyNumber(l.profile) < mine && (best === undefined || keyNumber(l.profile) > keyNumber(best.profile)) ? l : best), undefined as ListLeaf | undefined)!
+  setLeaf(input, slot, below.profile)
+  assert.equal(input.leafNexts[slot], mine)
   await refused(input)
 })
 
@@ -207,8 +213,8 @@ test("the circuit refuses someone else's leaf in a slot", async () => {
   // for mine, rightly: then any other leaf stands in for it.
   const input = good()
   const answers = input.leafNumbers[3]
-  const other = [theirs, ...leaves].map((l) => keyNumber(l.profile)).find((n) => n !== answers)!
-  setLeaf(input, 3, other)
+  const other = [theirs, ...leaves].find((l) => keyNumber(l.profile) !== answers)!
+  setLeaf(input, 3, other.profile)
   await refused(input)
 })
 

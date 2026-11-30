@@ -116,10 +116,9 @@ sign. `checkVerification` takes the verifier's key and the profile each as an ad
 An index reads profiles' entries, works out what it chooses, and publishes lists. Any index may
 publish them; a proof names the root it used, and means only what that index says its list holds.
 
-- **A key's number** is the lowest 252 bits of its x, the point its address names (`keyNumber`).
-  Only one point of the prime-order subgroup has a given x, two keys share their lowest 252 bits
-  about as often as someone guesses a key, and a number this wide is one circomlib's `LessThan`
-  compares as it is.
+- **A key's number** is the lowest 252 bits of `Poseidon(x, y)`, its point's two coordinates
+  (`keyNumber`). No other point has it but by breaking Poseidon, so a leaf answers only for the key
+  it holds; and a number this wide is one circomlib's `LessThan` compares as it is.
 - **A list** holds profiles sorted by their keys' numbers, each with the same count of whole
   numbers below 2^32, meaning what the index says. Each leaf is `Poseidon(number, next number, its
   numbers…)`. The first leaf, number 0 with every number 0, stands below every key, and the last
@@ -128,10 +127,6 @@ publish them; a proof names the root it used, and means only what that index say
 - **The tree** is Semaphore's lean incremental Merkle tree over Poseidon of pairs, at depth 20:
   at most 1,048,575 profiles (`buildList`, which sorts the leaves itself, and refuses a number out
   of range, two leaves for one key number, or more).
-- **`buildList` does not check that a key is a real profile key,** since that would make building a
-  list about four times slower. Another point can share a real key's number, (x, -y) for a real
-  key (x, y): alone in a list, its leaf answers for the real key. So whoever builds a list gives it
-  only keys read from addresses with keys/'s `pointOf`, which refuses any other point.
 - **Two lists, one shape.** The reports list holds one number a profile, its reports; the trust
   list three. They are two so that a trust proof copies the trust list's numbers and never a count
   of reports, and so each can change on its own: an index works out its trust list from reports
@@ -163,8 +158,8 @@ is shown on is mine.*
 | Public, in this order | `total`, the output; `labels`; `root`; `profileX`, `profileY`, the key of the profile it is shown on |
 
 1. Each slot's key is the lowest 250 bits of `Poseidon(seed, its scope)`, split by
-   `Num2Bits_strict`, times `Base8`, and its number the lowest 252 bits of its x, split the same
-   way, so a key has one number.
+   `Num2Bits_strict`, times `Base8`, and its number the lowest 252 bits of `Poseidon(x, y)`, split
+   the same way, so a key has one number.
 2. Each slot's leaf is in the tree with that root, and the root is never 0.
 3. The leaf's number is at or below the key's, and its next above (circomlib's `LessEqThan` and
    `LessThan`, 252 bits wide).
@@ -281,12 +276,12 @@ runs them, the times are the same.
 
 | | The verification | The reports proof, 4 labels at depth 20 | The trust proof, 3 numbers at depth 20 | The facts proof, 8 slots at depth 8 |
 |---|---|---|---|---|
-| Constraints | 5,980 | 31,494 | 8,305 | 23,949 |
-| The proving key, downloaded once | 3.7 MB | 18.3 MB | 5.5 MB | 14.5 MB |
-| Building the list | none | about 1.4 s for 5,000 profiles, about 0.3 ms a profile | the same | about 70 ms for 256 facts |
-| Making the proof | about 0.4 s | about 1.8 s; a list of 24 labels, six proofs, about 11 s | about 0.7 s | about 1.3 s, the tree included |
-| Memory at its most | about 350 MB | about 450 MB | about 360 MB | about 430 MB |
-| Checking it | about 12 ms | about 12 ms a proof | about 12 ms | about 9 ms |
+| Constraints | 5,980 | 32,454 | 8,545 | 23,949 |
+| The proving key, downloaded once | 3.7 MB | 18.7 MB | 5.6 MB | 14.5 MB |
+| Building the list | none | about 2.1 s for 5,000 profiles, about 0.43 ms a profile | the same | about 70 ms for 256 facts |
+| Making the proof | about 0.4 s | about 1.7 s; a list of 24 labels, six proofs, about 10 s | about 0.7 s | about 1.3 s, the tree included |
+| Memory at its most | about 350 MB | about 450 MB | about 370 MB | about 430 MB |
+| Checking it | about 12 ms | about 11 ms a proof; a list of 24 labels, about 65 ms | about 11 ms | about 9 ms |
 | The proof | about 725 bytes as snarkjs writes it, 256 as a profile carries it (`proofBytes`) | the same | the same | the same |
 
 ## Use it
@@ -400,7 +395,7 @@ proves once with Node's `Buffer` taken away, as a browser runs it.
 - A list is only as true as its index: one that leaves a reported profile out of its list, or
   builds it out of order, lets a proof count that profile as unreported. Anyone can build the list
   again from what the index publishes and compare its root.
-- Building a list takes about five minutes for a million profiles; an app that asks the index for
+- Building a list takes about seven minutes for a million profiles; an app that asks the index for
   its path instead tells the index which profiles are its.
 - Not audited.
 
@@ -415,8 +410,8 @@ Yes. Each gives its own verification for the same profile, the profile shows the
 reader decides which count and how much each weighs.
 
 **Why four labels a proof, in a tree of depth 20?**
-Each label costs about 7,500 constraints, most of them its path's Poseidon hashes, and about 4 MB of
-proving key. Four keep the key a phone downloads once at about 18 MB and a proof under two seconds;
+Each label costs about 7,750 constraints, most of them its path's Poseidon hashes, and about 4 MB of
+proving key. Four keep the key a phone downloads once at about 19 MB and a proof under two seconds;
 a list of any length takes as many proofs as it needs. Depth 20 holds a million profiles. More of
 either is a new circuit and a new setup.
 

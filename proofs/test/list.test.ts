@@ -7,10 +7,12 @@ import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 
 import { Group } from '@semaphore-protocol/group'
+import { F1Field } from 'ffjavascript'
+import { poseidon2 } from 'poseidon-lite/poseidon2'
 import { poseidon3 } from 'poseidon-lite/poseidon3'
 import { poseidon5 } from 'poseidon-lite/poseidon5'
 
-import { BN254_R, checkBytes, keyScalar, packSignature, publicKeyOf, serviceKey, signBytes } from '@foundationforest/keys'
+import { BN254_R, type Point, addressOf, checkBytes, fieldHash, keyScalar, packSignature, pointOf, publicKeyOf, serviceKey, signBytes } from '@foundationforest/keys'
 import { BOUND, DEPTH, END, REPORTS_WIDTH, TRUST_WIDTH, buildList, keyNumber, leafHash, signedBytes, type ListLeaf } from '../src/index.ts'
 
 const field = () => BigInt('0x' + randomBytes(32).toString('hex')) % BN254_R
@@ -19,10 +21,58 @@ const leaves: ListLeaf[] = Array.from({ length: 50 }, (_, i) => ({ profile: key(
 const list = buildList(leaves, REPORTS_WIDTH)
 const sorted = leaves.map((l) => keyNumber(l.profile)).sort((a, b) => (a < b ? -1 : 1))
 
-test("a key's number is the lowest 252 bits of its x", () => {
+test("a key's number is the lowest 252 bits of Poseidon(x, y)", () => {
   const k = key()
-  assert.equal(keyNumber(k), k[0] % 2n ** 252n)
+  assert.equal(keyNumber(k), poseidon2(k) % 2n ** 252n)
   assert.equal(END, 2n ** 252n)
+})
+
+// Baby Jubjub, as keys/ has it: a x^2 + y^2 = 1 + d x^2 y^2 over BN254's scalar field.
+const F = new F1Field(BN254_R)
+const [A, D] = [168700n, 168696n]
+/**
+ * A real key's twin: another key anyone can name, whose x has the same lowest 252 bits, so it
+ * shared the real key's number when a number was those bits.
+ */
+function twinOf(real: Point): Point | undefined {
+  const low = real[0] % 2n ** 252n
+  for (let k = 0n; k < 4n; k++) {
+    const x = low + k * 2n ** 252n
+    if (x >= BN254_R || x === real[0]) continue
+    const y = F.sqrt(F.div(F.sub(1n, F.mul(A, F.square(x))), F.sub(1n, F.mul(D, F.square(x)))))
+    if (y === null) continue
+    for (const point of [[x, y], [x, F.neg(y)]] as Point[]) {
+      try {
+        return pointOf(addressOf(point))
+      } catch {}
+    }
+  }
+  return undefined
+}
+
+test("a key's number is its own: its mirror (x, -y) and its twin get other numbers, and a list holds all three", () => {
+  // The first of these keys that has a twin: about one key in four does, so the search is short,
+  // and it is the same key every run.
+  let real: Point | undefined
+  let twin: Point | undefined
+  for (let i = 0; twin === undefined; i++) {
+    real = publicKeyOf(keyScalar(fieldHash('forest twin test', String(i))))
+    twin = twinOf(real)
+  }
+  const mirror: Point = [real![0], F.neg(real![1])]
+  assert.equal(twin[0] % 2n ** 252n, real![0] % 2n ** 252n, 'the twin: x with the same lowest 252 bits')
+  assert.deepEqual(pointOf(addressOf(twin)), twin, 'a key anyone can name by its address')
+  assert.notEqual(keyNumber(twin), keyNumber(real!))
+  assert.notEqual(keyNumber(mirror), keyNumber(real!))
+  const three = buildList([{ profile: real!, numbers: [1n] }, { profile: mirror, numbers: [2n] }, { profile: twin, numbers: [3n] }], REPORTS_WIDTH)
+  for (const [profile, n] of [[real!, 1n], [mirror, 2n], [twin, 3n]] as const) {
+    const found = three.lookup(profile)
+    assert.ok(found.listed && found.leaf.number === keyNumber(profile), 'each its own leaf')
+    assert.deepEqual(found.leaf.numbers, [n])
+  }
+  for (const other of [mirror, twin]) {
+    assert.equal(buildList([{ profile: other, numbers: [9n] }], REPORTS_WIDTH).lookup(real!).listed, false, 'alone in a list, its leaf answers for no one else')
+  }
 })
 
 test('a list is sorted by key number, its first leaf below every key and its last next above, each leaf Poseidon(number, next, numbers)', () => {
@@ -61,14 +111,7 @@ test('buildList refuses a width no circuit reads, a leaf of another width, a num
   assert.throws(() => buildList([{ ...one, numbers: [-1n] }], REPORTS_WIDTH), /0 to 2\^32 - 1/)
   assert.throws(() => buildList([{ ...one, numbers: [1 as unknown as bigint] }], REPORTS_WIDTH), /0 to 2\^32 - 1/)
   assert.throws(() => buildList([{ ...one, profile: [BN254_R, one.profile[1]] }], REPORTS_WIDTH), /field element/)
-  assert.throws(() => buildList([one, { ...one, numbers: [7n] }], REPORTS_WIDTH), /two leaves/)
-  // Another x with the same lowest 252 bits: the same number. It keeps x's lowest 252 bits and adds
-  // 2^252 only when x is below 2^252, so it is always another x and always in the field.
-  const low = one.profile[0] % 2n ** 252n
-  const sameNumber = low === one.profile[0] ? low + 2n ** 252n : low
-  assert.ok(sameNumber !== one.profile[0] && sameNumber < BN254_R && keyNumber([sameNumber, 0n]) === keyNumber(one.profile))
-  assert.throws(() => buildList([one, { profile: [sameNumber, one.profile[1]], numbers: [7n] }], REPORTS_WIDTH), /two leaves/)
-  assert.throws(() => buildList([{ profile: [0n, 1n], numbers: [7n] }], REPORTS_WIDTH), /two leaves/, "number 0 is the first leaf's")
+  assert.throws(() => buildList([one, { ...one, numbers: [7n] }], REPORTS_WIDTH), /two leaves/, 'one key twice')
 })
 
 test('an index signs the canonical JSON of { root, time }, the root in decimal text, and nothing else', () => {

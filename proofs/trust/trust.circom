@@ -5,10 +5,10 @@ pragma circom 2.1.5;
 //
 // The label is public, as its scope, so a reader can tell which label the numbers come from; the
 // profile under it is not. The index's trust list is sorted by each key's number, the lowest 252
-// bits of its x, and each leaf holds a key's number, the next key's number and the key's N numbers:
-// the leaf whose number is the key's, in the tree with that root, gives the numbers, copied as the
-// index wrote them. Only one point of the prime-order subgroup has a given x, so the number names
-// the key the seed gives at that scope, and no other.
+// bits of Poseidon(x, y), and each leaf holds a key's number, the next key's number and the key's
+// N numbers: the leaf whose number is the key's, in the tree with that root, gives the numbers,
+// copied as the index wrote them. No other point has the key's number but by breaking Poseidon,
+// so the leaf is the key's own.
 //
 // The key the numbers are copied from and the key of the profile the proof is shown on both come
 // from one seed, as the number keys/'s seedNumber gives, the way keys/ derives a main key: the
@@ -48,13 +48,14 @@ template ProfileKey() {
     out <== key.out;
 }
 
-// A key's number in a list: the lowest 252 bits of its x, from x's one spelling in bits, so a key
-// has one number.
+// A key's number in a list: the lowest 252 bits of Poseidon(x, y), from the hash's one spelling in
+// bits, so a key has one number, and no other point has it but by breaking Poseidon.
 template KeyNumber() {
-    signal input x;
+    signal input x, y;
     signal output out;
 
-    signal bits[254] <== Num2Bits_strict()(x);
+    signal hash <== Poseidon(2)([x, y]);
+    signal bits[254] <== Num2Bits_strict()(hash);
     component number = Bits2Num(252);
     for (var i = 0; i < 252; i++) {
         number.in[i] <== bits[i];
@@ -83,7 +84,7 @@ template Trust(N, DEPTH) {
 
     // The profile under the label, and its leaf, with its own number, in the list.
     signal key[2] <== ProfileKey()(seed, scope);
-    signal number <== KeyNumber()(key[0]);
+    signal number <== KeyNumber()(key[0], key[1]);
     var inputs[N + 2];
     inputs[0] = number;
     inputs[1] = next;
