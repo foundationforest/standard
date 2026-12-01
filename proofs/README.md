@@ -141,11 +141,11 @@ publish them; a proof names the root it used, and means only what that index say
 
 ### The reports proof
 
-Nothing links a person's profiles, so a reports total that counted the profiles the person picked
-could leave out the reported one. The reports proof walks labels instead: for every label on a list
-the reader names, the profile the seed gives under it is counted, whichever it is, and one that the
-index's list does not hold counts 0. Which labels the list holds is the reader's; the standard
-names none.
+Nothing a profile holds names the person's others, so a reports total that counted the profiles
+the person picked could leave out the reported one. The reports proof walks labels instead: for
+every label on a list the reader names, the profile the seed gives under it is counted, whichever it
+is, and one that the index's list does not hold counts 0. Which labels the list holds is the
+reader's; the standard names none.
 
 [`reports/reports.circom`](reports/reports.circom), `Reports(4, 20)`: four slots, each a label. It
 proves, showing neither the seed nor any profile: *for each of these labels, the reports the index's

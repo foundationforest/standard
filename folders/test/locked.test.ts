@@ -242,7 +242,7 @@ describe('notes and the Profiles folder: locked entries at random paths', () => 
     }
   })
 
-  test("the Profiles folder: the empty label's folder, its profile entry holding only hosts; every entry in it is locked to its own opening half, at random paths", async () => {
+  test("the Profiles folder: the empty label's folder, its profile entry holding only hosts, a stamp in it locked to its own encryption key at a random path, and no entry for a profile; a new device finds each profile from the seed and the labels it knows, and reading writes nothing", async () => {
     const profiles = await mainKey(SEED, '')
     const opening = await openingHalf(profiles.secret)
     assert.equal(profiles.address, KEYS.mainKeys[2].address)
@@ -254,27 +254,38 @@ describe('notes and the Profiles folder: locked entries at random paths', () => 
       assert.throws(() => canonical(added), /whole|key/, 'not as JSON in a body')
       const text = JSON.stringify(stampToJson(stampFromJson(added)))
       const stamp = { stamp: text }
-      const label = { label: 'tutoring/seller', time: T0 }
+      // Making tutoring/seller writes its own folder alone: nothing goes in the Profiles folder for it.
+      await write([host.url], [entry(alice, 'profile', profileBody('maths', { hosts: [host.url] }), T0)])
       await write([host.url], [
         entry(profiles, 'profile', { hosts: [host.url] }, T0),
-        entry(profiles, `label/${randomId()}`, await lock(label, [opening.openKey]), T0),
         entry(profiles, `stamp/${randomId()}`, await lock(stamp, [opening.openKey]), T0),
       ])
-      // A new device: the seed gives the Profiles folder's key, its folder gives every label, and
-      // each label its folder.
+      // A new device: the seed gives the Profiles folder's key, and its folder gives the stamp.
       const again = await mainKey(SEED, '')
       const folder = await readFolder([host.url], again.address, T0)
       assert.deepEqual(folder.hosts, [host.url])
       assert.equal(folder.current.get('profile')!.entry.body!.openKey, undefined, 'no openKey: it takes no inbox entries')
       const { identity } = await openingHalf(again.secret)
       const opened = await Promise.all([...folder.current].filter(([path]) => path !== 'profile').map(async ([path, c]) => [path.split('/')[0], await openLocked(c.entry.body!, identity)] as const))
-      assert.deepEqual(Object.fromEntries(opened), { label, stamp })
-      const back = stampFromJson(JSON.parse(opened.find(([kind]) => kind === 'stamp')![1].stamp as string))
+      assert.deepEqual(Object.fromEntries(opened), { stamp }, 'its stamp, and no entry for a profile')
+      const back = stampFromJson(JSON.parse(opened[0]![1].stamp as string))
       assert.deepEqual([back.score, back.checked_at], [0.97, '2026-10-01'], 'what the verifier added comes back as it wrote it')
-      // Nothing in it names a label: not the paths, not what the host holds.
-      assert.ok(!host.dump().join('\n').includes('tutoring'))
-      const labelEntry = [...folder.current].find(([path]) => path.startsWith('label/'))![1]
-      for (const other of [aliceOpening.identity, access.identity]) await assert.rejects(openLocked(labelEntry.entry.body!, other), 'only its own opening half opens it')
+      const stampEntry = [...folder.current].find(([path]) => path.startsWith('stamp/'))![1]
+      for (const other of [aliceOpening.identity, access.identity]) await assert.rejects(openLocked(stampEntry.entry.body!, other), 'only its own encryption key opens it')
+      // Nothing in the Profiles folder names a label or a profile.
+      const inIt = (await readAll(host.url, { profile: profiles.address })).entries.map((c) => canonical(c.entry)).join('\n')
+      for (const named of ['tutoring', alice.address]) assert.ok(!inIt.includes(named))
+
+      // Its profiles: for each label it knows, the seed gives the address, and the host says
+      // whether it holds that folder. The labels stand in for the markets repo's list.
+      const held = host.dump()
+      const found: string[] = []
+      for (const label of ['personal', 'tutoring/tutor', 'tutoring/student', 'tutoring/seller', 'tutoring/buyer']) {
+        const { address } = await mainKey(SEED, label)
+        if ((await readFolder([host.url], address, T0)).current.has('profile')) found.push(label)
+      }
+      assert.deepEqual(found, ['tutoring/seller'])
+      assert.deepEqual(host.dump(), held, 'reading writes nothing')
     } finally {
       await host.close()
     }
@@ -293,11 +304,11 @@ describe('the seed entry: a backup, a second seed whose Profiles folder holds th
   test("a device holding only the backup seed reaches the first seed and finds its profiles as usual; the first seed's folder is unchanged, and nothing in the backup's names it", async () => {
     const host = await startHost({ now: () => T0 + MINUTE })
     try {
-      const label = { label: 'tutoring/seller', time: T0 }
-      await write([host.url], [entry(first, 'profile', { hosts: [host.url] }, T0), entry(first, `label/${randomId()}`, await lock(label, [firstOpening.openKey]), T0)])
-      const before = (await readAll(host.url, { profile: first.address })).entries.map((c) => c.id)
+      await write([host.url], [entry(first, 'profile', { hosts: [host.url] }, T0), entry(alice, 'profile', profileBody('maths', { hosts: [host.url] }), T0)])
+      const firstSeeds = async () => Promise.all([first, alice].map(async (k) => (await readAll(host.url, { profile: k.address })).entries.map((c) => c.id)))
+      const before = await firstSeeds()
       await write([host.url], [entry(backup, 'profile', { hosts: [host.url] }, T0 + MINUTE), entry(backup, SEED_PATH, await seedBody(SEED), T0 + MINUTE)])
-      assert.deepEqual((await readAll(host.url, { profile: first.address })).entries.map((c) => c.id), before, 'nothing moves in the first seed')
+      assert.deepEqual(await firstSeeds(), before, 'nothing moves in the first seed')
 
       // A new device, holding only the backup seed: its Profiles folder's seed entry gives the first.
       const again = await mainKey(BACKUP_SEED, '')
@@ -305,11 +316,11 @@ describe('the seed entry: a backup, a second seed whose Profiles folder holds th
       const folder = await readFolder([host.url], again.address, T0 + MINUTE)
       const seed = await seedOf(folder.current.get(SEED_PATH)?.entry.body, identity)
       assert.deepEqual(seed, SEED)
-      const profiles = await mainKey(seed!, '')
-      const opening = await openingHalf(profiles.secret)
-      const theirs = await readFolder([host.url], profiles.address, T0 + MINUTE)
-      const labels = await Promise.all([...theirs.current].filter(([path]) => path.startsWith('label/')).map(([, c]) => openLocked(c.entry.body!, opening.identity)))
-      assert.deepEqual(labels, [label])
+      // Its profiles, as usual: for a label it knows, the seed gives the address, and the host
+      // holds that folder.
+      const seller = await mainKey(seed!, 'tutoring/seller')
+      assert.equal(seller.address, alice.address)
+      assert.ok((await readFolder([host.url], seller.address, T0 + MINUTE)).current.has('profile'))
 
       // Nothing in the backup's folder names the first: not its seed, in any spelling, nor an address.
       const held = (await readAll(host.url, { profile: again.address })).entries.map((c) => canonical(c.entry)).join('\n')

@@ -56,7 +56,7 @@ hashed once: a label's **scope** is `keccak256("forest/profile/" ‖ label) >> 8
   ([markets](https://github.com/foundationforest/markets)). The chain comes before the label in a
   pay key's text, so no label can spell another text.
 - **The empty label**, `forest/profile/` alone, gives the main key and encryption key of the
-  Profiles folder, the locked list of every profile the person made and every stamp they hold
+  Profiles folder, which keeps the person's stamps and backups, locked
   ([folders](../folders/README.md#the-profiles-folder)). No market's label is empty, so it is none
   of the person's profiles, and only the person's devices derive it.
 - **A verifier's name** is the text it publishes as its own, such as a domain, used exactly as
@@ -188,9 +188,9 @@ but the words without the library.
 ## Promises
 
 - **The same seed gives the same keys,** in any app, on any device, every time.
-- **Nothing ties two profiles together** unless the person links them (Limits). Each profile's
-  keys are derived with its own label's text: one profile's main key, address, pay key or
-  encryption key says nothing about another's.
+- **No key ties two profiles together** (Limits). Each profile's keys are derived with its own
+  label's text: one profile's main key, address, pay key or encryption key, or a signature by one,
+  says nothing about another's.
 - **Nothing ties two verifiers together.** Each stamp number is derived with its verifier's own
   name, so a person's stamp numbers at two verifiers are unrelated, and two verifiers comparing what
   they hold cannot match them, as long as no two share a name: two under one name get the same

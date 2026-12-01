@@ -17,7 +17,7 @@ import { entry } from '../src/write.ts'
 import { decodeInbox } from '../src/inbox.ts'
 import { SEED_PATH, lockCount, openInbox, openLocked, seedOf } from '../src/locked.ts'
 import { KEYS, SEED, asAccess } from './fixtures.ts'
-import { ENDED, IDS, LABEL, LETTERS, NOTE, vectors } from './vectors.ts'
+import { ENDED, IDS, LETTERS, NOTE, vectors } from './vectors.ts'
 
 const pinned = JSON.parse(readFileSync(new URL('./vectors.json', import.meta.url), 'utf8'))
 const ENTRIES = ['profileEntry', 'listing', 'listingByKey', 'photo', 'deleted', 'note', 'ended'] as const
@@ -107,27 +107,25 @@ test("the note sits at a random path and names, inside, the key it is about; it 
   await assert.rejects(openLocked(entry.body!, KEYS.accessKey.opening.identity))
 })
 
-test("the Profiles folder is keys/'s pinned empty label's: its profile entry holds only hosts, and its label and stamp entries sit at random paths and open with its open key", async () => {
+test("the Profiles folder is keys/'s pinned empty label's: its profile entry holds only hosts, its stamp entry sits at a random path and opens with its own encryption key, and it holds no entry for a profile", async () => {
   const v = pinned.profilesFolder
   assert.equal(profilesFolder.label, '')
   assert.equal(v.profile, profilesFolder.address)
   assert.equal((await mainKey(SEED, '')).address, v.profile)
-  for (const name of ['profileEntry', 'label', 'stamp'] as const) {
+  assert.deepEqual(Object.keys(v).sort(), ['profile', 'profileEntry', 'stamp'], 'nothing else: no entry for a profile')
+  for (const name of ['profileEntry', 'stamp'] as const) {
     const { entry, id } = decodeEntry(v[name].wire)
     assert.equal(id, v[name].id)
     assert.equal(createHash('sha256').update(hex.decode(v[name].signingInputHex)).digest('hex'), id)
     assert.ok(zkChecks(hex.decode(v[name].signingInputHex), v.profile, entry.sig), name)
   }
   assert.deepEqual(decodeEntry(v.profileEntry.wire).entry.body, { hosts: ['https://host-a.example'] })
-  const label = decodeEntry(v.label.wire).entry
-  assert.equal(label.path, `label/${IDS.label}`)
-  assert.deepEqual(await openLocked(label.body!, profilesFolder.opening.identity), LABEL)
-  await assert.rejects(openLocked(label.body!, seller.opening.identity))
   // The stamp, kept as text: the stamp its verifier signed, naming the verifier, and the fraction
   // the verifier added, which no entry's body could spell, there whole.
   const stamp = decodeEntry(v.stamp.wire).entry
   assert.equal(stamp.path, `stamp/${IDS.stamp}`)
   assert.deepEqual(await openLocked(stamp.body!, profilesFolder.opening.identity), { stamp: v.stamp.text })
+  await assert.rejects(openLocked(stamp.body!, seller.opening.identity))
   const back = stampFromJson(JSON.parse(v.stamp.text))
   assert.equal(stampSigned(back), true)
   assert.equal(back.verifierName, 'verifier-a.example')
