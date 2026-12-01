@@ -43,8 +43,7 @@ export const LETTERS = new TextEncoder().encode('abcdefghijklmnopqrstuvwxyz')
 export const profileBody = () => {
   const seller = KEYS.payKeys.filter((p: { label: string }) => p.label === 'tutoring/seller')
   return {
-    market: 'tutoring',
-    role: 'seller',
+    label: 'tutoring/seller',
     hosts: ['https://host-a.example', 'https://host-b.example'],
     openKey: aliceOpening.openKey,
     pay: Object.fromEntries(seller.map((p: { chain: string; address: string }) => [p.chain, p.address])),

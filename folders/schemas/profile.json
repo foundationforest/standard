@@ -1,43 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "profile",
-  "description": "A profile's profile entry, at the path `profile` in its folder: one per folder, written by its main key only. A market profile lives in one market, in one role; its label is <market>/<role>, and its profile entry carries both. A profile whose label is no market's may carry it as label. The Profiles folder's carries only hosts. The fields below are the standard's.",
+  "description": "A profile's profile entry, at the path `profile` in its folder: one per folder, written by its main key only. It states the profile's label in label; the Profiles folder's carries only hosts. The fields below are the standard's.",
   "type": "object",
   "required": [
     "hosts"
   ],
-  "dependentRequired": {
-    "market": [
-      "role"
-    ],
-    "role": [
-      "market"
-    ]
-  },
-  "dependentSchemas": {
-    "label": {
-      "properties": {
-        "market": false,
-        "role": false
-      }
-    }
-  },
   "properties": {
-    "market": {
-      "type": "string",
-      "description": "The market this profile lives in, as the markets directory spells it: the first half of its label. With role.",
-      "maxLength": 64
-    },
-    "role": {
-      "type": "string",
-      "description": "Its role in that market, the second half of its label: any text. Which roles exist, and which count, is the market's and each index's. With market.",
-      "maxLength": 64
-    },
     "label": {
       "type": "string",
-      "description": "The profile's label, when it is no market's: any text, exactly as keys/'s recipe took it; the main way is the markets repo's one-word label. Never with market or role, which spell a market profile's label instead.",
+      "description": "The profile's label: one text, exactly as keys/'s recipe took it. How it is spelled is not the standard's; the main way is the markets repo's. A profile entry with no label states none.",
       "minLength": 1,
-      "maxLength": 128
+      "maxLength": 256
     },
     "hosts": {
       "type": "array",
@@ -75,11 +49,10 @@
     },
     "proofs": {
       "type": "array",
-      "description": "Optional. Proofs the profile shows, each one data anyone checks with its circuit's proof check (proofs/), for this profile's key. A reports item carries every proof of one list of labels, so a longer list never needs more items here.",
+      "description": "Optional. Proofs the profile shows, as many as it has, each one data anyone checks with its circuit's proof check (proofs/), for this profile's key: the host's size for an entry is their only bound. A reports item carries every proof of one list of labels, so a longer list never needs more items here.",
       "items": {
         "$ref": "#/$defs/proof"
-      },
-      "maxItems": 4
+      }
     },
     "keys": {
       "type": "array",
@@ -281,9 +254,9 @@
         },
         "label": {
           "type": "string",
-          "description": "The profile's label, exactly as the seed's mix took it: the proof's scope is made from it.",
+          "description": "The profile's label, exactly as keys/'s recipe took it: the proof's scope is made from it.",
           "minLength": 1,
-          "maxLength": 128
+          "maxLength": 256
         },
         "proof": {
           "type": "string",
@@ -360,7 +333,7 @@
                 "items": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 128
+                  "maxLength": 256
                 }
               },
               "total": {
@@ -423,7 +396,7 @@
         "label": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 128,
+          "maxLength": 256,
           "description": "The label of the profile the numbers were copied from, exactly as keys/'s recipe takes it: the proof's scope is made from it."
         },
         "numbers": {

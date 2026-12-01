@@ -69,22 +69,20 @@ describe('schemas', () => {
     for (const kind of KINDS) assert.ok(fits(kind, { ...example(kind), anythingElse: 1 }), kind)
   })
 
-  test('the required fields: hosts, and market and role together; the Profiles folder’s holds only hosts', async () => {
+  test('the required field: hosts; with no label, a profile entry states none, as the Profiles folder’s', async () => {
     assert.ok(!fits('profile', edit('profile', ['hosts'], undefined)), 'hosts')
-    for (const field of ['market', 'role']) assert.ok(!fits('profile', edit('profile', [field], undefined)), `${field} without the other`)
-    assert.ok(fits('profile', { market: 'tutoring', role: 'seller', hosts: ['https://host-a.example'] }), 'a profile entry can be its market, role and hosts alone')
-    assert.ok(fits('profile', { hosts: ['https://host-a.example'] }), 'the Profiles folder’s, with no market')
+    assert.ok(fits('profile', { label: 'tutoring/seller', hosts: ['https://host-a.example'] }), 'a profile entry can be its label and hosts alone')
+    assert.ok(fits('profile', edit('profile', ['label'], undefined)), 'with no label')
+    assert.ok(fits('profile', { hosts: ['https://host-a.example'] }), 'the Profiles folder’s, hosts alone')
     assert.equal(read('./vectors.json').profilesFolder.profile, (await mainKey(SEED, '')).address)
   })
 
-  test('a label that is no market’s: any text, never beside market and role', () => {
+  test('a label is one text, whatever it spells: the standard names no market', () => {
     const own = { label: 'x', hosts: ['https://host-a.example'] }
-    assert.ok(fits('profile', own), 'a profile entry can be its label and hosts alone')
-    for (const label of ['x', 'two words', 'a/b', 'x'.repeat(128)]) assert.ok(fits('profile', { ...own, label }), label)
-    for (const label of ['', 'x'.repeat(129), 7, null]) assert.ok(!fits('profile', { ...own, label }), String(label))
-    assert.ok(!fits('profile', { ...example('profile'), label: 'x' }), 'beside market and role')
-    assert.ok(!fits('profile', { ...own, market: 'tutoring' }), 'beside market')
-    assert.ok(!fits('profile', { ...own, role: 'seller' }), 'beside role')
+    const pair = `${'m'.repeat(64)}/${'r'.repeat(64)}`
+    for (const label of ['x', 'two words', 'a/b', 'tutoring/seller', 'personal', pair, 'x'.repeat(256)]) assert.ok(fits('profile', { ...own, label }), label)
+    for (const label of ['', 'x'.repeat(257), 7, null, ['tutoring', 'seller']]) assert.ok(!fits('profile', { ...own, label }), String(label))
+    assert.equal(example('profile').label, 'tutoring/seller', 'the example’s label, as keys/ took it')
     checkProfileBody(own)
   })
 
@@ -93,11 +91,6 @@ describe('schemas', () => {
     for (const hosts of [[], ['https://a.example', 'https://a.example'], ['http://a.example'], ['https://a.example/x'], ['HTTPS://A.EXAMPLE'], Array.from({ length: 9 }, (_, i) => `https://h${i}.example`)]) {
       assert.ok(!fits('profile', edit('profile', ['hosts'], hosts)), hosts.join())
     }
-  })
-
-  test('a role is any text: which roles exist is the market’s', () => {
-    for (const role of ['seller', 'buyer', 'peer', 'driver', 'x']) assert.ok(fits('profile', edit('profile', ['role'], role)), role)
-    for (const role of [7, null, 'x'.repeat(65)]) assert.ok(!fits('profile', edit('profile', ['role'], role)), String(role))
   })
 
   test('a profile’s pay is keys/’s payAddresses for its label, on any of its chains, unsigned: its Solana address in base58, its EVM address in EIP-55', async () => {
@@ -148,12 +141,11 @@ describe('schemas', () => {
     for (const bad of [[{ ...file, sha256: 'A'.repeat(64) }], [{ ...file, type: 'Image/JPEG' }], [{ ...file, size: -1 }], [{ ...file, width: 3 }], file]) assert.ok(!fits('profile', edit('profile', ['files'], bad)), JSON.stringify(bad))
   })
 
-  test('a profile’s proofs: up to four; another circuit’s fields are its own', () => {
+  test('a profile’s proofs: as many as it has; another circuit’s fields are its own', () => {
     const one = example('profile').proofs[at('trust')]
     const proofs = (...items: unknown[]) => edit('profile', ['proofs'], items)
     assert.ok(fits('profile', edit('profile', ['proofs'], undefined)), 'optional')
-    assert.ok(fits('profile', proofs(one, one, one, one)))
-    assert.ok(!fits('profile', proofs(one, one, one, one, one)))
+    for (const n of [1, 4, 5, 20]) assert.ok(fits('profile', proofs(...Array.from({ length: n }, () => one))), `${n}: the host’s size is their only bound`)
     const later = { circuit: 'kyc-age', over: 18, anything: { at: ['all'] } }
     assert.ok(fits('profile', proofs(later, one)), 'a circuit nobody defined yet is not refused, so an older app ignores it')
     assert.ok(checkEntry(entry(alice, 'profile', proofs(later, one), T0)), 'and a profile entry carries it')
@@ -189,7 +181,7 @@ describe('schemas', () => {
     assert.ok(!fits('profile', set('score', 87)), 'the score a proof once showed, too')
     const bad: { [field: string]: unknown[] } = {
       ...signedBad(shown),
-      label: ['', 'x'.repeat(129), 1],
+      label: ['', 'x'.repeat(257), 1],
       numbers: [[1, 2], [1, 2, 3, 4], [1, 2, -1], [1, 2, 2 ** 32], [1, 2, 8.7], [1, 2, '3'], 3],
       proof: [shown.proof.slice(1), shown.proof + 'A', shown.proof.replace(/^./, '/')],
     }
@@ -228,7 +220,7 @@ describe('schemas', () => {
       for (const value of values) assert.ok(!fits('profile', set(field, value)), `${field} ${JSON.stringify(value)}`)
     }
     const badSlice: { [field: string]: unknown[] } = {
-      labels: [[], ['a', 'b', 'c', 'd', 'e'], ['a', 'a'], [''], ['x'.repeat(129)], [1], 'a'],
+      labels: [[], ['a', 'b', 'c', 'd', 'e'], ['a', 'a'], [''], ['x'.repeat(257)], [1], 'a'],
       total: [-1, 4 * (2 ** 32 - 1) + 1, 8.7, '3'],
       proof: [shown.slices[0].proof.slice(1), shown.slices[0].proof + 'A', shown.slices[0].proof.replace(/^./, '/')],
     }
@@ -243,7 +235,7 @@ describe('schemas', () => {
     const i = at('verification')
     const shown = example('profile').proofs[i]
     const set = (field: string, value: unknown) => edit('profile', ['proofs', i, field], value)
-    assert.equal(`${example('profile').market}/${example('profile').role}`, shown.label, 'the profile’s own label')
+    assert.equal(example('profile').label, shown.label, 'the profile’s own label')
     const check = verificationCheck(shown, alice.address)!
     assert.equal(await checkVerification(check), true)
     for (const [why, changed] of [
@@ -262,7 +254,7 @@ describe('schemas', () => {
     const bad: { [field: string]: unknown[] } = {
       verifier: [pointOf(shown.verifier).map((n) => n.toString(16).padStart(64, '0')).join(''), shown.verifier + '0', 'x', 7, pointOf(shown.verifier).map(String)],
       verifierName: ['', 'x'.repeat(257), 1],
-      label: ['', 'x'.repeat(129), 1],
+      label: ['', 'x'.repeat(257), 1],
       proof: [shown.proof.slice(1), shown.proof + 'A', shown.proof.replace(/^./, '+')],
     }
     for (const [field, values] of Object.entries(bad)) {

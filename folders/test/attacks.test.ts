@@ -168,7 +168,7 @@ describe('over real hosts', () => {
 describe('linking two profiles of one person', () => {
   test('addresses and open keys: nothing public repeats across the two profiles', async () => {
     const one = [entry(alice, 'profile', profileBody('statistics', { hosts: ['https://big-host.example'] }), T0)]
-    const two = [entry(aliceBuyer, 'profile', { ...profileBody('geometry', { hosts: ['https://big-host.example'], openKey: aliceBuyerOpening.openKey }), role: 'buyer' }, T0)]
+    const two = [entry(aliceBuyer, 'profile', { ...profileBody('geometry', { hosts: ['https://big-host.example'], openKey: aliceBuyerOpening.openKey }), label: 'tutoring/buyer' }, T0)]
     const tokens = (entries: object[]) => {
       const out = new Set<string>()
       const walk = (v: unknown) => {

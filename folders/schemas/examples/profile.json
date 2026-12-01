@@ -1,6 +1,5 @@
 {
-  "market": "tutoring",
-  "role": "seller",
+  "label": "tutoring/seller",
   "hosts": [
     "https://host-a.example"
   ],
@@ -33,7 +32,7 @@
       "verifier": "EyQqRjUNPJBrsaFccnJoWttytrsUZeoF26bCiS6BXs7G",
       "verifierName": "verifier-a.example",
       "label": "tutoring/seller",
-      "proof": "BlcdLtZ1YJwfebEyJrHl6CLxrcTsHoiJoEaCH3qeg0oTDgH-mvkYLvK46tHevx5nrAG812G7opOEGXtH0dNnbBwOZSQ7PWRbSVBqjOrG74r0Rxe_QHZuNYduYnq-OiBGAw2upZuyFZC3e1ULQCAlHP9zRFZsFXzqu6hx-EnY4U8WZ4lQnLLv_mDw1Lo8obCDiG9Ye1up70tBx_xipDlTrhMTjCO9JJGKEMx3kK9VHLK6WcJ0tkTodHSrBVzgTVKFMFYEjL0A1idtbgeE2jJGFs9hheox_WVLnBYoLcZ__tItaRoNLpMa9uc0V-F0vbRsqevVQA7tlU1fQbmp0XLPbg"
+      "proof": "GjLpPIq0mYJFQc_VQUVbcilitfbu6ZYn_EFILe0sfOoPglKa9PcbtvJoxHMhr8V7AXvlEPfaCHP6HqMlO8fkTB1wJKEKylRQE6G9pWwqyFlUp-Hp5aH7RAy1GQeDIY1cKEhWs_ZXHcyA2bvUMc7IOYIIFqVPRJwyGsjhztqRi1wki3eT7wK4b9BnLooi8VRg6wgat_ddNk7v8fgdIuwmXQrVg4sMh4trzAKmmN7bdzicUZUKo1BbkOsNh78MHnE0BLYUX3E2i70GEePuzJssRQSs-wdw4_uauvpi1kkaisUdXL074nqR2sNnwLxT7XSZ6SP9v9x-akPAyf1bi2TXxg"
     },
     {
       "circuit": "trust",
@@ -47,7 +46,7 @@
         3,
         1
       ],
-      "proof": "BMTWDAJ2LpuFdAz-x8zYO4-spZftyVLhn-yGoD3lbCcNefU8joFB9MjVVBASlBVd5kIL5DTwL-yvfbI2drSv5Rx_ohCBddBsDp4ZyHShpy0xLfUnGTlR3F7BFifXnCW3Gp78AbbPxb7wRSgTaWHpJAwbm-4CnBCjdT-7Leuor4ISkVAV0nS8jffKQmEraQCVSTCg7BlAta033kCxjj0XXAKEZslOrh-F0FEukI1hyQ0uIc05Ev5RBztuzafMaHwtKA9PwAxrLhyJmIsrGW5NwFs292oxG0VowQM3SnkhPIYs7WP92TdeUfw0_0mF847wixxsKQ8S7qKkMq02wRjfUg"
+      "proof": "Bm7i9iZX8QilFTPcwEZ2uOfIMiM1RCCW2cXzaQiH_ocLIkVPV_Dvrq_IKtCr7h1oV8yAjiv1FCoz46uaXk5K4yroZWQaksCcJnM4mm7EL057Y4YiRNF-KGasb3CbjebKLF54mb4U_rEbDhBboZi7u3EpMEGIK-x_RaqbJfOL_REpY_wxOialJXQVO6mbbMdQo4OHI2UpIrZY0vRtYNuGyAENQ6PwJw_YP4dnNKGFU3uBQ1GzlA1Uh5FY8fWufXsLHyKfzIVPHWHXl0hy6odae94IGiVPBMkkVFnFcH_IZjUZysB3gzrr-Hh0qOsj8wkUmluqsk5gVRfCw29j0Eg7fg"
     },
     {
       "circuit": "reports",
@@ -65,7 +64,7 @@
             "cleaning/buyer"
           ],
           "total": 3,
-          "proof": "FZ4Z4OUM17yKV-mkFE29D0b7g2cgxcUSa3CitARF6BMjuNb6ue8KpTF7wij490r7PX22lD5xN-VlboA8J2jZRxD7y21NxsoObfhSvum7tz6wHv7iZXKAwabPq5jSxlqhCtJxG4n70PlLcDaZ0PO8BGv1Fj61OhelNWt8om4Z0FgXK8GxOKKMj3vaGcSSnbcTmAfKJ9qmC-1gEKJ_1kiJDQ6Wljof452YSvXg3raJWBxELRGbH6vm5ocStPVbyJOXLcxM0iDK1GMcgZxBmgJ_hmkR-FOwIRv8m7t-ZTtaeR8F-sFZfd87m7VEJkIb7VVjZKzso3IUk1OZQvOcL1cNeQ"
+          "proof": "FSK26mcQJATQfM5RQbT9e70SWiGCF91lbRyJ8a5o9R0DG_N9GsFaEriDLzrMFOaK_c9uycOJplW0wQgYClt6qwd1fQmt8wB6l-R8lo4QXjSlpaWa3wjkGtqk51MYHrY2K3d67nCmTgfkX6y5Fqh6LIFeCldx2jTXtAKqyDBlQWUfatq16HKgwBD7xSIpebCZUqpugWV0MisC2-Ivv8O-eRymXc2Uh29rks58Tg9rhLGoucUQd1a4Hgx73MXK1T5ZJgPx_rOZEjE_2Cq95_VRDFQg2sVLHCvquKsoiM4wafYoABn5sxOJqiFhCsEkqzsm-j7C0YBP639G6ZbULeuF_A"
         },
         {
           "labels": [
@@ -73,7 +72,7 @@
             "moving/buyer"
           ],
           "total": 0,
-          "proof": "HtuNQQdyj9hfoBjDfWsVK1FSWk-q96qwYCamhBsnGcsmPhgkFuO42BNuTB2636qaIgkHKpyommQ96GHm_3k_xR_uyaWW6eHqK9n2lYhFjJ4P-VC1GpCjMNieZnYeoB6JLVAW70JiG3zfCOh1wzFQ-pBnNiDTTKe-zDn4JdbvQnUb7ArN1ZZ7Q3B8fAi7CjimTmx68_03TOH4GSMznzlEDCwcTWCnrxTLoMI5Uw3gu8gBnhR2nP2K2CJpqKREirI1JKMYQby-7GmsQ6nP4dUAcWKz6GYQcmdqfQD7C5hs7qQOUEu-jHp-lJQTP7cjnW-o9buOimPDeutHIuQmYmj3tw"
+          "proof": "E4Jf0I7KHXinIH1bJ2mgADMLP0u87A0RU7_-0jlRyEoN7HcmEmiFNFGGGBXJdhbfzdWNnfd8Una5dcvMevwTASZr7156CFp5ZGXh9JE0nB5KBWKA6Ow8c_7pw8ocekhpGiY9h20hVMfXUXqHBDiZODBIIh3iqSjp5JMPdV-wNAcjQN_zYAtBjNHfSpn_AK87ud633TRDB9ggC8M4N_jP0gYVbVOVpoOggO7VbN-5uhe8GU0_EKKXMxYJwJBiadOLGR2Q2UDuV7bzH5LwaElL9DMn7O_ut5ZAkwAW8Ob6MSooHCj_zRTiGlrae72SnH7K9SlYvItYAt6Fl1r9u6WqmA"
         }
       ]
     }

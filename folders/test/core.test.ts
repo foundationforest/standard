@@ -143,14 +143,14 @@ describe('entries', () => {
 describe('the profile entry', () => {
   const check = (body: unknown) => () => checkProfileBody(body as never)
   test('hosts: 1 to 8 distinct origins, required', () => {
-    assert.throws(check({ market: 'tutoring', role: 'seller' }), /hosts is 1 to 8/)
+    assert.throws(check({ label: 'tutoring/seller' }), /hosts is 1 to 8/)
     assert.throws(check({ hosts: [] }), /hosts is 1 to 8/)
     assert.throws(check({ hosts: Array.from({ length: 9 }, (_, i) => `https://h${i}.example`) }), /hosts is 1 to 8/)
     assert.throws(check({ hosts: ['http://example.com'] }), /origin/)
     assert.throws(check({ hosts: ['https://a.example/path'] }), /origin/)
     assert.throws(check({ hosts: ['https://a.example', 'https://a.example'] }), /repeat/)
     check({ hosts: ['https://a.example', 'http://127.0.0.1:8080'] })()
-    assert.throws(() => entry(alice, 'profile', { market: 'tutoring', role: 'seller' }, T0), code('profile'), 'a profile entry with no hosts is refused')
+    assert.throws(() => entry(alice, 'profile', { label: 'tutoring/seller' }, T0), code('profile'), 'a profile entry with no hosts is refused')
     assert.ok(checkEntry(entry(alice, 'profile', null, T0)), 'a delete leaves no hosts')
     assert.deepEqual(hostsOf(profileBody('x', { hosts: ['https://b.example'] })), ['https://b.example'])
     assert.deepEqual(hostsOf(null), [])

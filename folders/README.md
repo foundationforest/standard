@@ -27,7 +27,7 @@ directory. Its folder is every entry signed for it, one current entry per path:
 
 | Path | What it holds |
 |---|---|
-| `profile` | the profile entry: hosts, market and role or label, public encryption key, pay addresses, proofs, access keys |
+| `profile` | the profile entry: label, hosts, public encryption key, pay addresses, proofs, access keys |
 | `key/<id>` | a note for the person about one access key, at a random id (Access keys) |
 | any other | anything the writer chooses: a market's listings and reviews, an app's own entries |
 
@@ -96,16 +96,20 @@ The entry at `profile`, written by the main key only, shows the profile, and is 
 host reads. The JSON Schema in `schemas/` shapes it, and its fields are the standard's.
 
 ```
-{ "market"?: <text>, "role"?: <text>, "label"?: <text>, "hosts": [<origin>, …],
+{ "label"?: <text>, "hosts": [<origin>, …],
   "openKey"?: <public encryption key>, "pay"?: { … }, "proofs"?: [ … ],
   "keys"?: [ { "key": <address>, "open"?: <public encryption key>, "can": [ … ],
                "until"?: <ms since 1970> }, … ],
   "files"?: [ … ] }
 ```
 
-- **`market` and `role`** are both present for a market profile: the two halves of its label.
-- **`label`** is the label of a profile that is no market's, any text as keys/ takes it, and never
-  beside `market` and `role`; the main way is the markets repo's one-word label.
+- **`label`** is the profile's label, one text exactly as keys/'s recipe took it
+  ([keys](../keys/README.md#the-recipe)), and an app writes it in every profile entry but the
+  Profiles folder's. The standard names no market: how a label is spelled is the markets repo's,
+  and a reader that wants its parts splits the text itself.
+- **With no `label`**, a profile entry states none. It counts as any other, and a reader takes the
+  profile as having no label, never the empty one or a guess: no label can be read back from an
+  address.
 - **`hosts`** is 1 to 8 distinct origins, `https://host[:port]`, lower case, no path (`http` only on
   loopback, for tests). Each holds the whole folder, and an app writes every entry to every one,
   the profile entry first. Moving is copying the folder to the new host: its profile entry, naming
@@ -119,8 +123,9 @@ host reads. The JSON Schema in `schemas/` shapes it, and its fields are the stan
 - **`pay`** lists any of the profile's pay addresses by chain, `solana` or `evm`, as keys/'s
   `payAddresses` gives them ([keys](../keys/README.md#pay-keys)). They are unsigned: the main key
   signed the profile entry, so they are where the profile says it is paid.
-- **`proofs`** carries up to four proofs (Proofs); **`keys`** lists the access keys the profile
-  hands out (Access keys); **`files`**, as in any entry, names a photo of the profile, say (Files).
+- **`proofs`** carries the profile's proofs, as many as it has (Proofs); **`keys`** lists the
+  access keys the profile hands out (Access keys); **`files`**, as in any entry, names a photo of
+  the profile, say (Files).
 
 A host checks the fields it acts on, `hosts`, `openKey` and `keys`, and refuses a profile entry
 where one is not as above [`profile`]; the rest is a reader's to check.
@@ -282,7 +287,7 @@ Locked inside it is one message:
 - **The recipient's app checks** that `to` is the folder it was left in [`to`], and the signature
   (`openInbox`); then the sender's profile entry, from the sender's hosts: that it lists `key` with
   `message` and no `until`, if a key signed (`senderCounts`), and anything else it wants, such as a
-  verification, a market and a role. Then it decides what to show. An ended key's message never
+  verification or a label. Then it decides what to show. An ended key's message never
   counts, even one dated before `until`: no host can open a message to refuse a date its key
   wrote, so one sent before the end and read after counts no more.
 
@@ -301,8 +306,8 @@ app lists each inbox after its last cursor.
 The person's Profiles folder keeps their stamps and backups, so a new device needs only the seed.
 It is a folder like any other, the empty label's ([keys](../keys/README.md#the-recipe)).
 
-- **Its profile entry holds only `hosts`**: no market, no role, no `openKey`, so no inbox and no
-  access keys.
+- **Its profile entry holds only `hosts`**: no `label`, no `openKey`, so no inbox and no access
+  keys.
 - **Every entry in it is locked to its own encryption key**, which only the person's devices
   derive. A stamp sits at `stamp/<id>`, the id random so the path names nothing: `{ "stamp":
   <text> }`, the stamp's JSON ([proofs](../proofs/README.md#the-stamp-and-the-verification)) as
@@ -348,8 +353,9 @@ alone:
 
 ### Proofs
 
-The profile entry's `proofs` carries up to four proofs, each named by its `circuit`
-([schemas/profile.json](schemas/profile.json)). A reader checks each against the address of the
+The profile entry's `proofs` carries as many proofs as the profile has, each named by its `circuit`
+([schemas/profile.json](schemas/profile.json)): no rule caps how many, since the largest entry a
+host takes already bounds a profile entry (Hosts). A reader checks each against the address of the
 profile that carries it, so a copied proof fails, and ignores a circuit it does not know, so a newer
 kind never makes a profile invalid for an older app. Before an app shows a proof, it should say
 what the proof can point at ([proofs](../proofs/README.md#limits)). Folders checks no proof itself:
@@ -481,7 +487,7 @@ import { inboxEntry, inboxEntryOf, lock, lockFile, openFile, openInbox } from '@
 const me = await mainKey(seed, 'tutoring/tutor')
 const ai = await newAccessKey() // ai.secret goes to whoever it is for
 const profile = {
-  market: 'tutoring', role: 'tutor', hosts: [host],
+  label: 'tutoring/tutor', hosts: [host],
   openKey: (await openingHalf(me.secret)).openKey,
   keys: [{ key: ai.address, open: ai.openKey, can: ['write', 'read-inbox'] }],
 }
