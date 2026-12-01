@@ -26,7 +26,7 @@ const code = (c: string) => (err: unknown) => err instanceof FolderError && err.
 const alicesProfile = profileBody('maths', { keys: [listed(['read-inbox', 'write'])] })
 /** Bob's profile entry body: it lists a key of his own that can message as him. */
 const bobsKey = await accessKey(new Uint8Array(64).fill(0x2e))
-const bobsProfile = { market: 'tutoring', role: 'buyer', hosts: ['https://host-b.example'], openKey: bobOpening.openKey, keys: [listed(['message'], bobsKey)] }
+const bobsProfile = { label: 'tutoring/buyer', hosts: ['https://host-b.example'], openKey: bobOpening.openKey, keys: [listed(['message'], bobsKey)] }
 const toAlice = (text: string, from: Parameters<typeof inboxEntry>[0] = bob, time = T0) => inboxEntry(from, alice.address, { text }, time, alicesProfile, 'https://host-b.example')
 
 describe('messages', () => {
@@ -127,7 +127,7 @@ describe('leave and list', () => {
     const h = await startHost({ now: () => T0 })
     h.page = 2
     try {
-      const buyerProfile = { market: 'tutoring', role: 'buyer', hosts: [h.url], openKey: aliceBuyerOpening.openKey }
+      const buyerProfile = { label: 'tutoring/buyer', hosts: [h.url], openKey: aliceBuyerOpening.openKey }
       await write([h.url], [entry(alice, 'profile', { ...alicesProfile, hosts: [h.url] }, T0), entry(aliceBuyer, 'profile', buyerProfile, T0)])
       const texts = ['one', 'two', 'three', 'four', 'five']
       for (const [i, text] of texts.entries()) {

@@ -199,7 +199,7 @@ describe('the host check', () => {
         const out = await accept(lines)
         return out.map((r, i) => {
           const e = JSON.parse(lines[i]!)
-          if (e.path !== 'profile' || !r.ok || e.body?.market !== 'check' || e.body?.role !== 'b') return r
+          if (e.path !== 'profile' || !r.ok || e.body?.label !== 'check/b') return r
           if (joined.has(e.profile)) return { i: r.i, id: r.id, ok: false, error: 'refused', message: 'no moving' }
           joined = new Set([...joined, e.profile])
           return r

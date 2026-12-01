@@ -1,7 +1,7 @@
 // The profile entry: the entry at `profile` in a folder, written by the main key only, and the one
 // body every host reads. The fields the standard reads (README.md, The profile entry):
 //
-//   { market?, role?, hosts, openKey?, pay?, proofs?, keys?, files? }
+//   { label?, hosts, openKey?, pay?, proofs?, keys?, files? }
 //
 // `hosts` says where the folder lives; `openKey`, the main key's public encryption key, is what
 // envelopes are locked to, and a folder whose profile entry has one takes inbox entries; `keys`

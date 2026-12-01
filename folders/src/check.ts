@@ -56,8 +56,8 @@ export async function checkHost(url: string, options: CheckOptions = {}): Promis
   // An access key a's profile entry lists: it can write and read-inbox, while the check lets it.
   const access = await newAccessKey()
   const listed = (can: string[]) => ({ key: access.address, open: access.openKey, can })
-  const aProfile = (keys: Body[] = [listed(['write', 'read-inbox'])]): Body => ({ market: 'check', role: 'a', hosts: [host], openKey: aOpening.openKey, keys })
-  const bProfile = (openKey = true): Body => ({ market: 'check', role: 'b', hosts: [host], ...(openKey && { openKey: bOpening.openKey }) })
+  const aProfile = (keys: Body[] = [listed(['write', 'read-inbox'])]): Body => ({ label: a!.label, hosts: [host], openKey: aOpening.openKey, keys })
+  const bProfile = (openKey = true): Body => ({ label: b!.label, hosts: [host], ...(openKey && { openKey: bOpening.openKey }) })
   const asAccess = { profile: a!.address, key: access }
   const type = options.type ?? 'image/png'
   /** Times that only go forward, and past anything the host holds for these folders. */

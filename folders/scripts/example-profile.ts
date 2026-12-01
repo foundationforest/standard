@@ -66,8 +66,7 @@ const reportsList = buildList([...madeUp(REPORTS_WIDTH), await mine('tutoring/bu
 const reports = await proveReports({ seed, labels: LABELS, list: reportsList, profileLabel: LABEL, artifacts: { wasm: setup('reports', 'reports.wasm'), zkey: setup('reports', 'reports.zkey') } })
 
 const profile = {
-  market: 'tutoring',
-  role: 'seller',
+  label: LABEL,
   hosts: ['https://host-a.example'],
   openKey: (await openingHalf(me.secret)).openKey,
   pay: await payAddresses(seed, LABEL),

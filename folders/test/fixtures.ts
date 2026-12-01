@@ -40,8 +40,7 @@ export const listed = (can: string[], key = access): Body => ({ key: key.address
  * `subjects`, a field a market adds, tells one version from another.
  */
 export const profileBody = (subject: string, options: { hosts?: string[]; keys?: Body[]; openKey?: string | null } = {}): Body => ({
-  market: 'tutoring',
-  role: 'seller',
+  label: 'tutoring/seller',
   hosts: options.hosts ?? ['https://host-a.example'],
   ...(options.openKey !== null && { openKey: options.openKey ?? aliceOpening.openKey }),
   ...(options.keys && { keys: options.keys }),
