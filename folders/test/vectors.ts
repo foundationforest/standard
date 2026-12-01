@@ -23,7 +23,7 @@ export const TIME = 1_790_000_000_000 // 2026-09-21T13:33:20Z
 /** The locked bodies, made once with lock() and pinned as made: age's encryption is random. */
 export const ENVELOPES = JSON.parse(readFileSync(new URL('./envelopes.json', import.meta.url), 'utf8'))
 /** The random ids of the note's and the Profiles folder's paths, made once and pinned as made. */
-export const IDS = { note: 'cdfa9eef25aaa50a0a5e4ea0beee1cde', label: 'e37918782bf5499626384d7d74947220', stamp: 'a5dc56ca9647b953b2166ba16b75ea97' }
+export const IDS = { note: 'cdfa9eef25aaa50a0a5e4ea0beee1cde', stamp: 'a5dc56ca9647b953b2166ba16b75ea97' }
 
 const describe = (e: SignedEntry) => ({
   wire: canonical(e),
@@ -55,9 +55,6 @@ export const profileBody = () => {
 export const MESSAGE = { text: 'Is Tuesday at six free?' }
 /** The note about the access key, locked to the main key alone: it names the key it is about. */
 export const NOTE = { key: access.address, holder: 'my tutoring AI', since: TIME }
-/** The Profiles folder's entry for tutoring/seller, locked to its own encryption key. */
-export const LABEL = { label: 'tutoring/seller', time: TIME }
-
 /**
  * The Profiles folder's stamp, as text: the example verifier's stamp for the test seed (its key from
  * the text scripts/example-profile.ts makes it from), with a field the verifier added that an
@@ -93,7 +90,7 @@ export async function vectors() {
   const inbox: InboxEntry = { v: 1, to: alice.address, private: ENVELOPES.inbox }
   const stamp = stampText()
   return {
-    about: "Forest folders vectors. The folder is keys/'s tutoring/seller profile's, from its test seed: its profile entry's openKey is that profile's main key's opening half, its pay field its pay addresses, and its keys field lists keys/'s access key, from 32 bytes of 0x2b then 32 of 0x2c, able to read-inbox and write, all pinned in keys/test/vectors.json. Every signature is EdDSA-Poseidon on Baby Jubjub over SHA-256 of the signed bytes, shifted right one byte, by the main key or the access key named; the signed bytes are the canonical text of what is signed, without its sig, and nothing else. listingByKey is the access key's; photo is an entry whose body is its file, the 26 letters a to z as text/plain. The inbox entry holds a message from keys/'s tutoring/buyer profile, from the same seed, to tutoring/seller, locked to tutoring/seller's open key and the access key's. note is the main key's note about the access key, at a random path, locked to the main key alone, naming the key it is about. profilesFolder is the seed's Profiles folder, the empty label's: its profile entry, hosts alone; its entry for tutoring/seller; and its entry for one stamp, the example verifier's, holding the stamp's JSON as text (a field the verifier added, a fraction, among it), each at a random path and locked to its own opening half. ended is a later profile entry that ends the access key: its row, with until, that entry's own time; listingByKey, dated before, still counts. seedEntry is a backup of the test seed: a second seed, its bytes in seed, whose Profiles folder's profile entry holds hosts alone, and whose seed entry, at the path seed, holds the test seed's 32 bytes in base64url without padding, { seed: <text> }, locked to that folder's own opening half alone. Locked bodies and random ids are made once and pinned as made, in envelopes.json and in test/vectors.ts, since age's encryption and the ids are random.",
+    about: "Forest folders vectors. The folder is keys/'s tutoring/seller profile's, from its test seed: its profile entry's openKey is that profile's main key's opening half, its pay field its pay addresses, and its keys field lists keys/'s access key, from 32 bytes of 0x2b then 32 of 0x2c, able to read-inbox and write, all pinned in keys/test/vectors.json. Every signature is EdDSA-Poseidon on Baby Jubjub over SHA-256 of the signed bytes, shifted right one byte, by the main key or the access key named; the signed bytes are the canonical text of what is signed, without its sig, and nothing else. listingByKey is the access key's; photo is an entry whose body is its file, the 26 letters a to z as text/plain. The inbox entry holds a message from keys/'s tutoring/buyer profile, from the same seed, to tutoring/seller, locked to tutoring/seller's open key and the access key's. note is the main key's note about the access key, at a random path, locked to the main key alone, naming the key it is about. profilesFolder is the seed's Profiles folder, the empty label's: its profile entry, hosts alone, and its entry for one stamp, the example verifier's, holding the stamp's JSON as text (a field the verifier added, a fraction, among it), at a random path and locked to its own opening half; it holds no entry for a profile. ended is a later profile entry that ends the access key: its row, with until, that entry's own time; listingByKey, dated before, still counts. seedEntry is a backup of the test seed: a second seed, its bytes in seed, whose Profiles folder's profile entry holds hosts alone, and whose seed entry, at the path seed, holds the test seed's 32 bytes in base64url without padding, { seed: <text> }, locked to that folder's own opening half alone. Locked bodies and random ids are made once and pinned as made, in envelopes.json and in test/vectors.ts, since age's encryption and the ids are random.",
     profile: alice.address,
     accessKey: access.address,
     profileEntry: describe(entry(alice, 'profile', profileBody(), TIME)),
@@ -107,7 +104,6 @@ export async function vectors() {
     profilesFolder: {
       profile: profiles.address,
       profileEntry: describe(entry(profiles, 'profile', { hosts: ['https://host-a.example'] }, TIME)),
-      label: describe(entry(profiles, `label/${IDS.label}`, { private: ENVELOPES.label }, TIME + 300_000)),
       stamp: { text: stamp, ...describe(entry(profiles, `stamp/${IDS.stamp}`, { private: ENVELOPES.stamp }, TIME + 360_000)) },
     },
     seedEntry: {

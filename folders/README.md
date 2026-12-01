@@ -298,26 +298,24 @@ app lists each inbox after its last cursor.
 
 ### The Profiles folder
 
-The person's Profiles folder lists every profile they made and every stamp they hold, so a new
-device needs only the seed. It is a folder like any other, the empty label's
-([keys](../keys/README.md#the-recipe)).
+The person's Profiles folder keeps their stamps and backups, so a new device needs only the seed.
+It is a folder like any other, the empty label's ([keys](../keys/README.md#the-recipe)).
 
 - **Its profile entry holds only `hosts`**: no market, no role, no `openKey`, so no inbox and no
   access keys.
 - **Every entry in it is locked to its own encryption key**, which only the person's devices
-  derive.
-  These sit at a random id, so the paths name nothing:
-  - one for each profile, at `label/<id>`: `{ "label": <label>, "time": <ms since 1970> }`, its
-    label and when it was made;
-  - one for each stamp, at `stamp/<id>`: `{ "stamp": <text> }`, the stamp's JSON
-    ([proofs](../proofs/README.md#the-stamp-and-the-verification)) as text, so any field a verifier
-    adds fits, whatever an entry's narrowed JSON can spell.
-- An app adds every new profile there, and every new stamp.
-- **A new device:** the seed gives the Profiles folder's key; any host that holds it gives its
-  entries, which the device opens; each label gives its main key and its folder. Anyone can also try
-  the labels in the markets directory ([markets](https://github.com/foundationforest/markets)) and
-  ask a host whether that folder exists; a label outside the directory is found that way only by
-  whoever remembers it.
+  derive. A stamp sits at `stamp/<id>`, the id random so the path names nothing: `{ "stamp":
+  <text> }`, the stamp's JSON ([proofs](../proofs/README.md#the-stamp-and-the-verification)) as
+  text, so any field a verifier adds fits, whatever an entry's narrowed JSON can spell. An app adds
+  every new stamp there.
+- **It holds no entry for a profile.** Hosts show anyone when each folder is written, so an entry
+  here beside each new profile would tie all of a person's profiles together through this one
+  folder.
+- **A device finds the person's profiles from the seed:** for each label it knows, the seed gives
+  that profile's address, and any host it asks says whether it holds that folder. Reading writes
+  nothing. The main way is the markets repo's list of every label there has ever been
+  ([labels.json](https://github.com/foundationforest/markets/blob/main/labels.json)); a label on no
+  list is found only by whoever remembers it.
 
 ### The seed entry
 
@@ -353,10 +351,10 @@ alone:
 The profile entry's `proofs` carries up to four proofs, each named by its `circuit`
 ([schemas/profile.json](schemas/profile.json)). A reader checks each against the address of the
 profile that carries it, so a copied proof fails, and ignores a circuit it does not know, so a newer
-kind never makes a profile invalid for an older app. An app shows a proof only when the person
-chooses to ([proofs](../proofs/README.md#limits) says what one can reveal). Folders checks no proof
-itself: `proofsOf`, `verificationCheck`, `reportsCheck` and `trustCheck` turn one into what its
-proof check takes.
+kind never makes a profile invalid for an older app. Before an app shows a proof, it should say
+what the proof can point at ([proofs](../proofs/README.md#limits)). Folders checks no proof itself:
+`proofsOf`, `verificationCheck`, `reportsCheck` and `trustCheck` turn one into what its proof check
+takes.
 
 - **`verification`** ([proofs](../proofs/README.md#the-stamp-and-the-verification)) carries the
   verifier's key, as its address, its name, the label, and the proof's 256 bytes; proofs/'s
@@ -562,6 +560,8 @@ second SHA-256 and a second EdDSA-Poseidon, and checks every proof in
   history is in the app's copies, or nowhere.
 - A host sees whom an inbox entry is for, when it came, its size and any payment it came with;
   never what it says, and who wrote it only if that payment tells.
+- A host sees which folders each reader asks for, so a device looking for its profiles shows the
+  hosts it asks which folders are one person's.
 - Nobody checks what an envelope was locked to: a writer that leaves out a key, the main key's
   among them, shuts that key out.
 - A key that can write can write any path but `profile` until it is ended; ending it keeps what it

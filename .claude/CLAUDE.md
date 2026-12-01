@@ -30,7 +30,8 @@ folder. Markets name the kinds (listing, review, vouch, report).
   escrows/solana, for Solana's own accounts (a token account, the escrow's account).
 - In prose the foundation is the Forest Foundation; its registered name, Open Forest Foundation,
   stays only in legal text.
-- Timing links stay out: no README says what time can link.
+- What time can link is said only where it is the reason (the Profiles folder, in folders/) or the
+  limit (README.md's Limits).
 - A string baked into a recipe or a circuit keeps its bytes even when its words are old: rename the
   code around it, never the string, and say why in a comment beside it.
 
